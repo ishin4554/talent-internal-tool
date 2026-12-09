@@ -6,6 +6,8 @@ import type { Db } from './db.ts'
 type Row = Record<string, unknown>
 const parse = <T>(row: Row | undefined): T | null => (row ? (JSON.parse(String(row.data)) as T) : null)
 const toUser = (r: Row): User => ({ id: String(r.id), email: String(r.email), name: String(r.name), isAdmin: r.is_admin === 1 })
+export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000
+
 const toPerm = (r: Row): EventPermission => ({ userId: String(r.user_id), eventId: String(r.event_id), role: r.role as EventRole })
 
 /** Thin persistence layer. Aggregates are stored as JSON blobs keyed by id. */
@@ -55,6 +57,8 @@ export function createRepo(db: Db, now: () => string = () => new Date().toISOStr
       return token
     },
     userForSession(token: string): User | null {
+      const cutoff = new Date(Date.parse(now()) - SESSION_TTL_MS).toISOString()
+      db.prepare('DELETE FROM sessions WHERE created_at <= ?').run(cutoff)
       const r = db.prepare('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').get(token)
       return r ? toUser(r) : null
     },

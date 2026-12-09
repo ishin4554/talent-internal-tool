@@ -27,10 +27,13 @@ export function summarizeScores(stage: Stage, scores: Score[]): ScoreSummary {
   if (relevant.length === 0 || stage.criteria.length === 0) {
     return { count: relevant.length, perCriterion: {}, percent: null }
   }
-  const perCriterion = Object.fromEntries(
-    stage.criteria.map((c) => [c.id, round1(relevant.reduce((sum, s) => sum + (s.values[c.id] ?? 0), 0) / relevant.length)]),
-  )
-  const maxTotal = stage.criteria.reduce((sum, c) => sum + c.max, 0)
-  const avgTotal = stage.criteria.reduce((sum, c) => sum + perCriterion[c.id], 0)
-  return { count: relevant.length, perCriterion, percent: Math.round((avgTotal / maxTotal) * 100) }
+  // Scorecards can be edited after scoring started: average each criterion only over scores that have it.
+  const averaged = stage.criteria.flatMap((c) => {
+    const vals = relevant.map((s) => s.values[c.id]).filter((v): v is number => typeof v === 'number')
+    return vals.length ? [{ c, avg: round1(vals.reduce((a, b) => a + b, 0) / vals.length) }] : []
+  })
+  if (averaged.length === 0) return { count: relevant.length, perCriterion: {}, percent: null }
+  const perCriterion = Object.fromEntries(averaged.map(({ c, avg }) => [c.id, avg]))
+  const ratio = averaged.reduce((sum, { avg }) => sum + avg, 0) / averaged.reduce((sum, { c }) => sum + c.max, 0)
+  return { count: relevant.length, perCriterion, percent: Math.min(100, Math.round(ratio * 100)) }
 }

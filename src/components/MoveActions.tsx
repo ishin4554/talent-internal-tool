@@ -16,7 +16,7 @@ export function MoveActions({ candidate, event, targets, onMoved }: Props) {
   async function move(to: string) {
     setBusy(true)
     try {
-      const { emails } = await api.move(candidate.id, to)
+      const { emails } = await api.move(candidate.id, to, candidate.stageId)
       setMsg(emails.length ? `已寄出 ${emails.length} 封信` : null)
       await onMoved()
     } catch (err) {

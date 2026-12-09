@@ -26,3 +26,14 @@ describe('scoring', () => {
     expect(summarizeScores(stage, []).percent).toBeNull()
   })
 })
+
+describe('summarizeScores with edited scorecards', () => {
+  it('averages a criterion only over scores that have it and caps percent at 100', () => {
+    const edited = { ...stage, criteria: [...stage.criteria, { id: 'c-new', label: '新', max: 5 }] }
+    const newer: Score = { ...mk('c', 4, 4), values: { 'c-comm': 4, 'c-exp': 4, 'c-new': 5 } }
+    const s = summarizeScores(edited, [mk('a', 4, 4), newer])
+    expect(s.perCriterion['c-new']).toBe(5)
+    const lowered = { ...stage, criteria: stage.criteria.map((c) => ({ ...c, max: 2 })) }
+    expect(summarizeScores(lowered, [mk('a', 5, 5)]).percent).toBe(100)
+  })
+})

@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { getCookie } from 'hono/cookie'
 import { type Env, fail, HttpError } from './http.ts'
+import { rateLimit } from './rateLimit.ts'
 import type { Repo } from './repo.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { authRoutes, meRoutes, SESSION_COOKIE } from './routes/auth.ts'
@@ -8,7 +10,12 @@ import { candidateRoutes } from './routes/candidates.ts'
 import { eventRoutes } from './routes/events.ts'
 import { publicRoutes } from './routes/public.ts'
 
-export function createApp(repo: Repo) {
+export interface AppOptions {
+  /** Passwordless email login. Placeholder until SSO / OTP is decided; disable outside trusted environments. */
+  devLogin: boolean
+}
+
+export function createApp(repo: Repo, opts: AppOptions = { devLogin: true }) {
   const app = new Hono<Env>()
 
   app.use('*', async (c, next) => {
@@ -35,6 +42,11 @@ export function createApp(repo: Repo) {
   authed.route('/events', eventRoutes)
   authed.route('/candidates', candidateRoutes)
 
+  app.use('/api/*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, '送出的內容太大') }))
+  const TEN_MIN = 10 * 60 * 1000
+  if (!opts.devLogin) app.post('/api/auth/login', (c) => fail(c, 403, '未啟用 Email 登入'))
+  app.post('/api/auth/login', rateLimit({ limit: 30, windowMs: TEN_MIN }))
+  app.post('/api/public/events/:id/apply', rateLimit({ limit: 20, windowMs: TEN_MIN }))
   app.route('/api/auth', authRoutes)
   app.route('/api/public', publicRoutes)
   app.route('/api', authed)

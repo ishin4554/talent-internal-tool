@@ -1,7 +1,7 @@
 import { validateEventConfig } from '../../shared/eventConfig.ts'
 import { roleFor } from '../../shared/permissions.ts'
 import { summarizeScores } from '../../shared/scoring.ts'
-import { eventFor, requireAdmin } from '../access.ts'
+import { eventFor, redactFor, requireAdmin } from '../access.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { eventSchema } from '../schemas.ts'
 
@@ -12,7 +12,10 @@ export const eventRoutes = router()
     const perms = repo.permissionsForUser(user.id)
     const visible = repo
       .listEvents()
-      .map((e) => ({ ...e, role: roleFor(user, e.id, perms), candidateCount: repo.listCandidates(e.id).length }))
+      .map((e) => {
+        const role = roleFor(user, e.id, perms)
+        return { ...redactFor(e, role), role, candidateCount: repo.listCandidates(e.id).length }
+      })
       .filter((e) => e.role !== null)
     return ok(c, visible)
   })
@@ -26,7 +29,7 @@ export const eventRoutes = router()
   .get('/:id', (c) => {
     const event = eventFor(c, c.req.param('id'), 'view')
     const role = roleFor(c.get('user'), event.id, c.get('repo').permissionsForUser(c.get('user').id))
-    return ok(c, { ...event, role })
+    return ok(c, { ...redactFor(event, role), role })
   })
   .put('/:id', async (c) => {
     const current = eventFor(c, c.req.param('id'), 'operate')

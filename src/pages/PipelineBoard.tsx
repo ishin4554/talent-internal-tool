@@ -21,7 +21,7 @@ export function PipelineBoard({ event, candidates, canOperate, onSelect, reload 
     setDragging(null)
     if (!cand || !droppable.has(stageId)) return
     try {
-      const { emails } = await api.move(cand.id, stageId)
+      const { emails } = await api.move(cand.id, stageId, cand.stageId)
       const to = event.stages.find((s) => s.id === stageId)?.name
       setMessage({ kind: 'ok', text: `${cand.name} 已移到「${to}」${emails.length ? `，寄出 ${emails.length} 封信` : ''}` })
       await reload()

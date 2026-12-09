@@ -12,6 +12,9 @@ if (bootstrapAdmin && !repo.findUserByEmail(bootstrapAdmin)) {
   repo.createUser({ email: bootstrapAdmin, name: 'Admin', isAdmin: true })
 }
 
-serve({ fetch: createApp(repo).fetch, port: PORT }, (info) => {
+const devLogin = process.env.AUTH_MODE !== 'disabled'
+if (devLogin) process.stdout.write('WARNING: passwordless email login is enabled (AUTH_MODE=dev). Do not expose publicly.\n')
+
+serve({ fetch: createApp(repo, { devLogin }).fetch, port: PORT }, (info) => {
   process.stdout.write(`API listening on http://localhost:${info.port} (db: ${DB_PATH})\n`)
 })

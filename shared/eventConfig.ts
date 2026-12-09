@@ -2,6 +2,8 @@ import type { RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
 
+const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
+
 function duplicates(ids: string[]): string[] {
   return ids.filter((id, i) => ids.indexOf(id) !== i)
 }
@@ -13,9 +15,11 @@ export function validateEventConfig(e: EventInput): string[] {
   if (!e.title.trim()) errors.push('事件名稱必填')
   if (!Number.isInteger(e.headcount) || e.headcount < 1) errors.push('招募人數需為正整數')
   if (e.stages.length === 0) errors.push('至少需要一個狀態')
-  for (const key of ['name', 'email']) {
-    if (!e.formFields.some((f) => f.key === key)) errors.push(`報名表需包含 ${key} 欄位`)
-  }
+  const nameField = e.formFields.find((f) => f.key === 'name')
+  const emailField = e.formFields.find((f) => f.key === 'email')
+  if (!nameField?.required || nameField.type !== 'text') errors.push('報名表需包含必填的 name（短文字）欄位')
+  if (!emailField?.required || emailField.type !== 'email') errors.push('報名表需包含必填的 email（Email）欄位')
+  for (const d of duplicates(e.transitions.map((t) => `${t.from}→${t.to}`))) errors.push(`狀態切換重複：${d}`)
   for (const d of duplicates(e.formFields.map((f) => f.key))) errors.push(`欄位 key 重複：${d}`)
   for (const d of duplicates(e.stages.map((s) => s.id))) errors.push(`狀態 id 重複：${d}`)
   for (const f of e.formFields) {
@@ -31,7 +35,10 @@ export function validateEventConfig(e: EventInput): string[] {
     if (!stageIds.has(t.from) || !stageIds.has(t.to)) errors.push('狀態切換指向不存在的狀態')
     else if (t.from === t.to) errors.push('狀態切換的起訖不可相同')
     for (const a of t.actions) {
-      if (a.recipient === 'custom' && !(a.customTo ?? '').trim()) errors.push('寄信動作缺少收件人')
+      if (a.recipient !== 'custom') continue
+      const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+      if (to.length === 0) errors.push('寄信動作缺少收件人')
+      else if (!to.every((addr) => EMAIL.test(addr))) errors.push('寄信動作的收件人 Email 格式不正確')
     }
   }
   return errors

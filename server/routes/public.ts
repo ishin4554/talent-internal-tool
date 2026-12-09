@@ -20,7 +20,8 @@ export const publicRoutes = router()
     const result = validateSubmission(event.formFields, raw)
     if (!result.ok) return fail(c, 400, '報名表有欄位需要修正', result.errors)
     const email = String(result.answers.email)
-    if (repo.listCandidates(event.id).some((x) => x.email === email)) return fail(c, 409, '此 Email 已報名過這個招募')
+    // Same response for duplicates so the form cannot be used to probe who applied.
+    if (repo.listCandidates(event.id).some((x) => x.email === email)) return ok(c, null, 201)
     const firstStage = event.stages[0]
     const now = repo.now()
     const candidate: Candidate = {
@@ -34,5 +35,5 @@ export const publicRoutes = router()
       createdAt: now,
     }
     repo.insertCandidate(candidate)
-    return ok(c, { id: candidate.id }, 201)
+    return ok(c, null, 201)
   })

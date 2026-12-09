@@ -37,6 +37,7 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await page.getByLabel('想參加的組別').selectOption('設計')
   await page.getByLabel('工作年資').fill('5')
   await page.getByLabel('為什麼想加入？').fill('上一屆是學員，想換個角色帶人。')
+  await expect(page.getByText('必填')).toHaveCount(0)
   await pause(page, 500)
   await page.getByRole('button', { name: '送出報名' }).click()
   await expect(page.getByText('報名已送出')).toBeVisible()

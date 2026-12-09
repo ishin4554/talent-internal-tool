@@ -44,8 +44,8 @@ export const api = {
   outbox: (eventId: string) => request<OutboxEmail[]>(`/events/${eventId}/outbox`),
 
   candidate: (id: string) => request<CandidateDetail>(`/candidates/${id}`),
-  move: (id: string, toStageId: string) =>
-    request<{ candidate: Candidate; emails: OutboxEmail[] }>(`/candidates/${id}/move`, { method: 'POST', body: { toStageId } }),
+  move: (id: string, toStageId: string, expectedStageId: string) =>
+    request<{ candidate: Candidate; emails: OutboxEmail[] }>(`/candidates/${id}/move`, { method: 'POST', body: { toStageId, expectedStageId } }),
   score: (id: string, body: { stageId: string; values: Record<string, number>; comment: string }) =>
     request<Score>(`/candidates/${id}/scores`, { method: 'PUT', body }),
 
@@ -58,5 +58,5 @@ export const api = {
 
   publicEvent: (id: string) => request<PublicEvent>(`/public/events/${id}`),
   apply: (id: string, answers: Record<string, unknown>) =>
-    request<{ id: string }>(`/public/events/${id}/apply`, { method: 'POST', body: { answers } }),
+    request<null>(`/public/events/${id}/apply`, { method: 'POST', body: { answers } }),
 }

@@ -41,3 +41,12 @@ describe('moveCandidate', () => {
     expect(moveCandidate(makeEvent(), makeCandidate(), 's-applied', 'u', NOW).ok).toBe(false)
   })
 })
+
+describe('email header safety', () => {
+  it('strips CR/LF from rendered subjects and recipients', () => {
+    const cand = makeCandidate({ name: '王\r\nBcc: evil@x.com' })
+    const r = moveCandidate(makeEvent(), cand, 's-interview', 'u', NOW)
+    if (!r.ok) throw new Error(r.error)
+    expect(r.value.emails.every((e) => !/[\r\n]/.test(e.subject))).toBe(true)
+  })
+})

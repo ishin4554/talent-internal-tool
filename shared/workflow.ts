@@ -31,6 +31,9 @@ export function templateVars(event: RecruitEvent, cand: Candidate, fromId: strin
   }
 }
 
+/** Applicant-controlled values must never introduce extra mail headers. */
+const singleLine = (s: string) => s.replace(/[\r\n]+/g, ' ')
+
 function recipients(action: EmailAction, cand: Candidate): string[] {
   if (action.recipient === 'candidate') return [cand.email]
   return (action.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -49,8 +52,8 @@ export function moveCandidate(
   const vars = templateVars(event, cand, cand.stageId, toStageId)
   const emails = transition.actions.flatMap((action) =>
     recipients(action, cand).map((to) => ({
-      to,
-      subject: renderTemplate(action.subject, vars),
+      to: singleLine(to),
+      subject: singleLine(renderTemplate(action.subject, vars)),
       body: renderTemplate(action.body, vars),
     })),
   )

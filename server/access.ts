@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { canOperate, canScore, canView } from '../shared/permissions.ts'
-import type { Candidate, RecruitEvent } from '../shared/types.ts'
+import type { Candidate, EventRole, RecruitEvent } from '../shared/types.ts'
 import { type Env, HttpError } from './http.ts'
 
 type Need = 'view' | 'operate' | 'score'
@@ -21,6 +21,12 @@ export function candidateFor(c: Context<Env>, candidateId: string, need: Need): 
   const candidate = c.get('repo').findCandidate(candidateId)
   if (!candidate) throw new HttpError(404, '找不到人選')
   return { event: eventFor(c, candidate.eventId, need), candidate }
+}
+
+/** Email templates (and recipients) are operator-only configuration. */
+export function redactFor<E extends RecruitEvent>(event: E, role: EventRole | null): E {
+  if (role === 'operator') return event
+  return { ...event, transitions: event.transitions.map((t) => ({ ...t, actions: [] })) }
 }
 
 export function requireAdmin(c: Context<Env>) {

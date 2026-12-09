@@ -82,7 +82,7 @@ function StageScorecard({ stage, detail, onSaved, current }: { stage: Stage; det
           {scores.map((s) => (
             <li key={s.id}>
               <strong>{s.userName}</strong>
-              <span>{stage.criteria.map((c) => `${c.label} ${s.values[c.id]}`).join('，')}</span>
+              <span>{stage.criteria.map((c) => `${c.label} ${s.values[c.id] ?? '—'}`).join('，')}</span>
               {s.comment && <q>{s.comment}</q>}
             </li>
           ))}

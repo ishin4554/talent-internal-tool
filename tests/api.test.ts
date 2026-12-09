@@ -159,3 +159,66 @@ describe('pipeline', () => {
     expect(detail.data.emails).toHaveLength(3)
   })
 })
+
+describe('security hardening', () => {
+  it('scorers do not receive email bodies or transition email templates', async () => {
+    const { eventId, opCk, scCk } = await setup()
+    const [cand] = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
+    await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-interview' }, cookie: opCk })
+    expect((await call(`/api/candidates/${cand.id}`, { cookie: scCk })).data.emails).toEqual([])
+    const ev = await call(`/api/events/${eventId}`, { cookie: scCk })
+    expect(ev.data.transitions.every((t: any) => t.actions.length === 0)).toBe(true)
+    const list = await call('/api/events', { cookie: scCk })
+    expect(list.data[0].transitions.every((t: any) => t.actions.length === 0)).toBe(true)
+  })
+
+  it('duplicate application gets the same response and creates no second candidate', async () => {
+    const { eventId, opCk } = await setup()
+    const dup = await call(`/api/public/events/${eventId}/apply`, {
+      method: 'POST',
+      body: { answers: { name: '冒名', email: 'ming@x.com', track: 'PM', agree: true } },
+    })
+    expect(dup.status).toBe(201)
+    expect((await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data).toHaveLength(1)
+  })
+
+  it('expired sessions are rejected', async () => {
+    let t = Date.parse('2026-12-01T00:00:00Z')
+    repo = createRepo(openDb(':memory:'), () => new Date(t).toISOString())
+    repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
+    app = createApp(repo)
+    const ck = await login('admin@m.org')
+    expect((await call('/api/me', { cookie: ck })).status).toBe(200)
+    t += 15 * 24 * 3600 * 1000
+    expect((await call('/api/me', { cookie: ck })).status).toBe(401)
+  })
+
+  it('login can be disabled (non-dev auth mode)', async () => {
+    app = createApp(repo, { devLogin: false })
+    const r = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@m.org' }), headers: { 'content-type': 'application/json' } })
+    expect(r.status).toBe(403)
+  })
+})
+
+describe('review follow-ups', () => {
+  it('/me only lists events the user can access', async () => {
+    const { scCk, adminCk } = await setup()
+    await call('/api/events', { method: 'POST', body: { ...eventInput, title: '秘密草稿' }, cookie: adminCk })
+    const me = await call('/api/me', { cookie: scCk })
+    expect(Object.keys(me.data.roles)).toHaveLength(1)
+  })
+
+  it('move with expectedStageId mismatch is rejected (concurrent move)', async () => {
+    const { eventId, opCk } = await setup()
+    const [cand] = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
+    await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-interview', expectedStageId: 's-applied' }, cookie: opCk })
+    const stale = await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-reject', expectedStageId: 's-applied' }, cookie: opCk })
+    expect(stale.status).toBe(409)
+  })
+
+  it('rejects oversized public payloads', async () => {
+    const { eventId } = await setup()
+    const big = await call(`/api/public/events/${eventId}/apply`, { method: 'POST', body: { answers: { name: 'x'.repeat(300_000) } } })
+    expect(big.status).toBe(413)
+  })
+})

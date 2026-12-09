@@ -45,7 +45,7 @@ export const eventSchema = z.object({
 })
 
 export const applySchema = z.object({ answers: z.record(z.string(), z.unknown()) })
-export const moveSchema = z.object({ toStageId: id })
+export const moveSchema = z.object({ toStageId: id, expectedStageId: id.optional() })
 export const scoreSchema = z.object({
   stageId: id,
   values: z.record(z.string(), z.number()),

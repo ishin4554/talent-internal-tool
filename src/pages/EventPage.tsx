@@ -53,7 +53,7 @@ export function EventPage() {
         <Route index element={<PipelineBoard {...shared} />} />
         <Route path="list" element={<CandidateList {...shared} />} />
         {canOperate && (
-          <Route path="settings" element={<EventSettings event={event} onSaved={eventQ.reload} candidates={candQ.data ?? []} />} />
+          <Route path="settings" element={<EventSettings key={event.id} event={event} onSaved={eventQ.reload} candidates={candQ.data ?? []} />} />
         )}
         {canOperate && <Route path="outbox" element={<OutboxPage eventId={event.id} />} />}
       </Routes>

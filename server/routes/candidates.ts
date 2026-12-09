@@ -1,3 +1,4 @@
+import { canOperate } from '../../shared/permissions.ts'
 import { validateScore } from '../../shared/scoring.ts'
 import { allowedTargets, moveCandidate } from '../../shared/workflow.ts'
 import { candidateFor } from '../access.ts'
@@ -14,13 +15,16 @@ export const candidateRoutes = router()
     return ok(c, {
       candidate: { ...candidate, history },
       scores,
-      emails: repo.outboxForCandidate(candidate.id),
+      emails: canOperate(c.get('user'), event.id, repo.permissionsForUser(c.get('user').id)) ? repo.outboxForCandidate(candidate.id) : [],
       allowedTargets: allowedTargets(event, candidate.stageId).map((s) => s.id),
     })
   })
   .post('/:id/move', async (c) => {
+    // Parse the body before loading state: everything after this await is synchronous (node:sqlite),
+    // so no other request can interleave between the stage check and the save.
+    const { toStageId, expectedStageId } = await body(c, moveSchema)
     const { event, candidate } = candidateFor(c, c.req.param('id'), 'operate')
-    const { toStageId } = await body(c, moveSchema)
+    if (expectedStageId && expectedStageId !== candidate.stageId) return fail(c, 409, '人選狀態已被其他人更新，請重新整理')
     const repo = c.get('repo')
     const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now())
     if (!result.ok) return fail(c, 400, result.error)
@@ -32,8 +36,8 @@ export const candidateRoutes = router()
     return ok(c, { candidate: result.value.candidate, emails })
   })
   .put('/:id/scores', async (c) => {
-    const { event, candidate } = candidateFor(c, c.req.param('id'), 'score')
     const input = await body(c, scoreSchema)
+    const { event, candidate } = candidateFor(c, c.req.param('id'), 'score')
     const stage = event.stages.find((s) => s.id === input.stageId)
     if (!stage) return fail(c, 400, '找不到此階段')
     const reached = candidate.history.some((h) => h.to === stage.id)

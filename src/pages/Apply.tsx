@@ -14,6 +14,11 @@ export function ApplyPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
 
+  function update(key: string, v: string | boolean) {
+    setValues({ ...values, [key]: v })
+    if (errors[key]) setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => k !== key)))
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     try {
@@ -44,7 +49,7 @@ export function ApplyPage() {
       {event.jd && <div className="jd">{event.jd}</div>}
       <form onSubmit={submit} noValidate>
         {event.formFields.map((f) => (
-          <FieldInput key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => setValues({ ...values, [f.key]: v })} />
+          <FieldInput key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => update(f.key, v)} />
         ))}
         {formError && <p className="error" role="alert">{formError}</p>}
         <button className="btn primary" type="submit">送出報名</button>
