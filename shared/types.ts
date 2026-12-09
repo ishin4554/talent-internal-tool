@@ -91,6 +91,8 @@ export interface Candidate {
   answers: Answers
   history: StageChange[]
   createdAt: string
+  /** Same email already applied to this event; kept for operators to review. */
+  duplicate?: boolean
 }
 
 export interface Score {

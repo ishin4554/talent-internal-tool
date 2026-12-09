@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n api,web \"tsx watch server/main.ts\" \"vite\"",
+    "dev": "AUTH_MODE=dev concurrently -k -n api,web \"tsx watch server/main.ts\" \"vite\"",
     "start:api": "tsx server/main.ts",
     "seed": "tsx server/seed.ts",
     "build": "tsc -b && vite build",

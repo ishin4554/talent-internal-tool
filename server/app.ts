@@ -15,7 +15,7 @@ export interface AppOptions {
   devLogin: boolean
 }
 
-export function createApp(repo: Repo, opts: AppOptions = { devLogin: true }) {
+export function createApp(repo: Repo, opts: AppOptions = { devLogin: false }) {
   const app = new Hono<Env>()
 
   app.use('*', async (c, next) => {

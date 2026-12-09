@@ -34,7 +34,7 @@ beforeEach(() => {
   const db = openDb(':memory:')
   repo = createRepo(db)
   repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
-  app = createApp(repo)
+  app = createApp(repo, { devLogin: true })
 })
 
 async function setup() {
@@ -172,29 +172,31 @@ describe('security hardening', () => {
     expect(list.data[0].transitions.every((t: any) => t.actions.length === 0)).toBe(true)
   })
 
-  it('duplicate application gets the same response and creates no second candidate', async () => {
+  it('duplicate application gets the same response and is kept, flagged for operators', async () => {
     const { eventId, opCk } = await setup()
     const dup = await call(`/api/public/events/${eventId}/apply`, {
       method: 'POST',
       body: { answers: { name: '冒名', email: 'ming@x.com', track: 'PM', agree: true } },
     })
     expect(dup.status).toBe(201)
-    expect((await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data).toHaveLength(1)
+    const list = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
+    expect(list).toHaveLength(2)
+    expect(list.filter((c: any) => c.duplicate)).toHaveLength(1)
   })
 
   it('expired sessions are rejected', async () => {
     let t = Date.parse('2026-12-01T00:00:00Z')
     repo = createRepo(openDb(':memory:'), () => new Date(t).toISOString())
     repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
-    app = createApp(repo)
+    app = createApp(repo, { devLogin: true })
     const ck = await login('admin@m.org')
     expect((await call('/api/me', { cookie: ck })).status).toBe(200)
     t += 15 * 24 * 3600 * 1000
     expect((await call('/api/me', { cookie: ck })).status).toBe(401)
   })
 
-  it('login can be disabled (non-dev auth mode)', async () => {
-    app = createApp(repo, { devLogin: false })
+  it('dev login is off unless explicitly enabled', async () => {
+    app = createApp(repo)
     const r = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@m.org' }), headers: { 'content-type': 'application/json' } })
     expect(r.status).toBe(403)
   })

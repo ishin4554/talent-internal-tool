@@ -20,8 +20,9 @@ export const publicRoutes = router()
     const result = validateSubmission(event.formFields, raw)
     if (!result.ok) return fail(c, 400, '報名表有欄位需要修正', result.errors)
     const email = String(result.answers.email)
-    // Same response for duplicates so the form cannot be used to probe who applied.
-    if (repo.listCandidates(event.id).some((x) => x.email === email)) return ok(c, null, 201)
+    // Same response for duplicates so the form cannot probe who applied; flag instead of dropping,
+    // so someone squatting a victim's email cannot silently block the real applicant.
+    const duplicate = repo.listCandidates(event.id).some((x) => x.email === email)
     const firstStage = event.stages[0]
     const now = repo.now()
     const candidate: Candidate = {
@@ -33,6 +34,7 @@ export const publicRoutes = router()
       answers: result.answers,
       history: [{ from: null, to: firstStage.id, byUserId: null, at: now }],
       createdAt: now,
+      ...(duplicate ? { duplicate: true } : {}),
     }
     repo.insertCandidate(candidate)
     return ok(c, null, 201)

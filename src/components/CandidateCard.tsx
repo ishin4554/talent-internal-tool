@@ -38,6 +38,7 @@ export function CandidateCard({ candidate: c, event, draggable, onDragStart, onD
       ))}
       <span className="card-foot">
         {c.summary?.percent != null && <span className="score-pill">{c.summary.percent} 分（{c.summary.count} 人評）</span>}
+        {c.duplicate && <span className="dup-pill">重複報名</span>}
         {needsScore && <span className="todo-pill">待你打分</span>}
       </span>
     </button>

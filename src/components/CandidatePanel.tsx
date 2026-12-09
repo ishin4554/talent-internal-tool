@@ -38,6 +38,7 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
             <header className="panel-head">
               <h2>{data.candidate.name}</h2>
               <p className="muted">{data.candidate.email}</p>
+              {data.candidate.duplicate && <p className="error small">這個 Email 先前已報名過，請確認是否為同一人或冒名。</p>}
               <p>目前狀態：<strong>{stageName(data.candidate.stageId)}</strong></p>
             </header>
             {canOperate && (

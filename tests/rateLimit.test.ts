@@ -12,4 +12,14 @@ describe('createRateLimiter', () => {
     t = 1001
     expect(rl.hit('ip')).toBe(true)
   })
+
+  it('evicts expired windows so memory stays bounded', () => {
+    let t = 0
+    const rl = createRateLimiter({ limit: 1, windowMs: 1000, now: () => t, maxKeys: 2 })
+    rl.hit('a')
+    rl.hit('b')
+    t = 2000
+    rl.hit('c')
+    expect(rl.size()).toBe(1)
+  })
 })

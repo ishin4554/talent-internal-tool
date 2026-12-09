@@ -113,6 +113,7 @@ textarea { width: 100%; resize: vertical; }
 .score-pill, .todo-pill { font-size: 0.76rem; border-radius: 10px; padding: 1px 8px; }
 .score-pill { background: #e4eef2; color: var(--ink-2); }
 .todo-pill { border: 1px dashed var(--muted); color: var(--muted); }
+.dup-pill { border: 1px solid var(--signal); color: var(--signal); }
 
 /* List */
 .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }

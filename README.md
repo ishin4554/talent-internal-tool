@@ -24,5 +24,5 @@ pnpm e2e                         # Playwright，會錄影到 test-results/
 
 ## 尚未接上（刻意保留）
 
-- **登入**：目前為免密碼 Email 登入（`AUTH_MODE=disabled` 可關閉），正式使用前需改成 SSO 或 Email OTP。
+- **登入**：目前只有免密碼 Email 登入，且預設關閉；需 `AUTH_MODE=dev`（`pnpm dev` 已帶）才會開，並只聽 127.0.0.1、production 一律關閉。正式使用前需改成 SSO 或 Email OTP。
 - **寄信**：狀態切換產生的信件寫入「寄信紀錄」（outbox），尚未接真正的寄信服務。
