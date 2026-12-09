@@ -17,11 +17,21 @@ const secure = () => process.env.NODE_ENV === 'production'
 const iso = (ms: number) => new Date(ms).toISOString()
 
 /** Issue a code bound to this browser. Mail goes out in the background so timing does not reveal membership. */
-function issueCode(c: Context<Env>, email: string, eventId: string) {
+function issueCode(c: Context<Env>, email: string) {
   const repo = c.get('repo')
   const challenge = newChallenge()
   setCookie(c, CHALLENGE_COOKIE, challenge, { httpOnly: true, sameSite: 'Lax', path: '/api/auth', secure: secure(), maxAge: OTP_TTL_MS / 1000 })
   if (!repo.findUserByEmail(email)) return
+  try {
+    sendCode(c, email, challenge)
+  } catch (err) {
+    // Never let a server-side failure make registered emails answer differently.
+    console.error('Failed to issue login code:', err)
+  }
+}
+
+function sendCode(c: Context<Env>, email: string, challenge: string) {
+  const repo = c.get('repo')
   const code = generateCode()
   const challengeHash = keyedHash(challenge)
   const nowMs = Date.parse(repo.now())
@@ -29,10 +39,9 @@ function issueCode(c: Context<Env>, email: string, eventId: string) {
   c.get('mailer')
     .send({ to: email, ...loginMail(code) })
     .catch((err) => {
-      // Failed delivery: drop the code and the throttle entry so the user can retry immediately.
+      // Drop the dead code but keep the throttle entry: throttling must look the same as for unregistered emails.
       console.error('Failed to send login code:', err)
       repo.deleteLoginCode(challengeHash)
-      repo.deleteLoginEvent(eventId)
     })
 }
 
@@ -46,7 +55,10 @@ export const authRoutes = router()
     const last = repo.lastLoginEventAt(email, 'issue')
     const throttled = last !== null && nowMs - Date.parse(last) < OTP_RESEND_MS
     const capped = repo.countLoginEvents(email, 'issue', iso(nowMs - HOUR_MS)) >= OTP_MAX_ISSUES_PER_HOUR
-    if (!throttled && !capped) issueCode(c, email, repo.addLoginEvent(email, 'issue'))
+    if (!throttled && !capped) {
+      repo.addLoginEvent(email, 'issue')
+      issueCode(c, email)
+    }
     return ok(c, { message: SENT_MESSAGE })
   })
   .post('/verify', async (c) => {
@@ -61,8 +73,8 @@ export const authRoutes = router()
     const accountLocked = repo.countLoginEvents(email, 'fail', iso(nowMs - HOUR_MS)) >= OTP_MAX_FAILURES_PER_HOUR
     const usable = ownCode && user && !accountLocked && stored.attempts < OTP_MAX_ATTEMPTS && nowMs < Date.parse(stored.expiresAt)
     if (!usable || !codeMatches(stored.codeHash, email, input.code)) {
-      // Only guesses made with a real challenge for this email count, so a stranger cannot burn your code.
-      if (ownCode) {
+      // Only guesses that were actually evaluated against a live code for this browser count as failures.
+      if (usable) {
         repo.bumpLoginAttempts(stored.challengeHash)
         repo.addLoginEvent(email, 'fail')
       }

@@ -97,7 +97,6 @@ export function createRepo(db: Db, now: () => string = () => new Date().toISOStr
       db.prepare('INSERT INTO login_events (id, email, kind, at) VALUES (?, ?, ?, ?)').run(id, email, kind, now())
       return id
     },
-    deleteLoginEvent: (id: string) => void db.prepare('DELETE FROM login_events WHERE id = ?').run(id),
     countLoginEvents: (email: string, kind: 'issue' | 'fail', sinceIso: string): number =>
       Number(db.prepare('SELECT COUNT(*) AS n FROM login_events WHERE email = ? AND kind = ? AND at > ?').get(email, kind, sinceIso)?.n ?? 0),
     lastLoginEventAt(email: string, kind: 'issue' | 'fail'): string | null {

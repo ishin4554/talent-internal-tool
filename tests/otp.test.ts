@@ -118,4 +118,26 @@ describe('email OTP login', () => {
     const { cookie } = await requestCode('admin@m.org')
     expect((await verify('admin@m.org', mailer.lastCodeFor('admin@m.org'), cookie)).status).toBe(401)
   })
+
+  it('does not count guesses against an already-dead code as account failures', async () => {
+    const { cookie } = await requestCode('admin@m.org')
+    const code = mailer.lastCodeFor('admin@m.org')
+    const wrong = code === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 12; i += 1) await verify('admin@m.org', wrong, cookie)
+    t += 61 * 1000
+    expect(repo.countLoginEvents('admin@m.org', 'fail', new Date(0).toISOString())).toBe(5)
+  })
+
+  it('keeps throttling after a failed delivery (same as unregistered emails)', async () => {
+    const sent: string[] = []
+    let fail = true
+    build({ delivers: true, send: async (m) => { if (fail) throw new Error('down'); sent.push(m.to) } })
+    await requestCode('admin@m.org')
+    await new Promise((r) => setTimeout(r, 0))
+    fail = false
+    const again = await requestCode('admin@m.org')
+    expect(again.cookie).toBe('')
+    expect(sent).toEqual([])
+  })
 })
+

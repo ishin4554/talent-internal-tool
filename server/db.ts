@@ -39,9 +39,16 @@ CREATE TABLE IF NOT EXISTS outbox (
 
 export type Db = DatabaseSync
 
+/** Login codes are short-lived, so an outdated login_codes table is simply dropped and recreated. */
+function migrate(db: Db) {
+  const cols = db.prepare('PRAGMA table_info(login_codes)').all().map((c) => String(c.name))
+  if (cols.length > 0 && !cols.includes('challenge_hash')) db.exec('DROP TABLE login_codes')
+}
+
 export function openDb(path: string): Db {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA foreign_keys = ON;')
+  migrate(db)
   db.exec(SCHEMA)
   return db
 }
