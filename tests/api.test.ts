@@ -1,0 +1,161 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from '../server/app.ts'
+import { openDb } from '../server/db.ts'
+import { createRepo } from '../server/repo.ts'
+import { makeEvent } from './fixtures.ts'
+
+type App = ReturnType<typeof createApp>
+let app: App
+let repo: ReturnType<typeof createRepo>
+
+async function call(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
+  const res = await app.request(path, {
+    method: init.method ?? 'GET',
+    headers: { 'content-type': 'application/json', ...(init.cookie ? { cookie: init.cookie } : {}) },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  })
+  const json = (await res.json()) as { success: boolean; data?: any; error?: string }
+  return { status: res.status, ...json }
+}
+
+async function login(email: string) {
+  const res = await app.request('/api/auth/login', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  expect(res.status).toBe(200)
+  return (res.headers.get('set-cookie') ?? '').split(';')[0]
+}
+
+const { id: _id, createdAt: _c, ...eventInput } = makeEvent()
+
+beforeEach(() => {
+  const db = openDb(':memory:')
+  repo = createRepo(db)
+  repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
+  app = createApp(repo)
+})
+
+async function setup() {
+  const adminCk = await login('admin@m.org')
+  const ev = await call('/api/events', { method: 'POST', body: eventInput, cookie: adminCk })
+  expect(ev.status).toBe(201)
+  const eventId = ev.data.id as string
+  const opUser = await call('/api/admin/users', { method: 'POST', body: { email: 'op@m.org', name: 'Op' }, cookie: adminCk })
+  const scUser = await call('/api/admin/users', { method: 'POST', body: { email: 'sc@m.org', name: 'Sc' }, cookie: adminCk })
+  await call('/api/admin/users', { method: 'POST', body: { email: 'out@m.org', name: 'Out' }, cookie: adminCk })
+  await call(`/api/admin/users/${opUser.data.id}/permissions`, { method: 'PUT', body: { eventId, role: 'operator' }, cookie: adminCk })
+  await call(`/api/admin/users/${scUser.data.id}/permissions`, { method: 'PUT', body: { eventId, role: 'scorer' }, cookie: adminCk })
+  const apply = await call(`/api/public/events/${eventId}/apply`, {
+    method: 'POST',
+    body: { answers: { name: '王小明', email: 'ming@x.com', track: 'PM', years: '3', agree: true } },
+  })
+  expect(apply.status).toBe(201)
+  return {
+    eventId,
+    adminCk,
+    opCk: await login('op@m.org'),
+    scCk: await login('sc@m.org'),
+    outCk: await login('out@m.org'),
+  }
+}
+
+describe('auth', () => {
+  it('rejects unknown emails and unauthenticated access', async () => {
+    const r = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'nobody@example.com' }), headers: { 'content-type': 'application/json' } })
+    expect(r.status).toBe(401)
+    expect((await call('/api/events')).status).toBe(401)
+  })
+})
+
+describe('admin', () => {
+  it('only admin can manage users', async () => {
+    const { opCk } = await setup()
+    expect((await call('/api/admin/users', { cookie: opCk })).status).toBe(403)
+  })
+
+  it('lists users with their permissions and can revoke', async () => {
+    const { adminCk, eventId } = await setup()
+    const users = await call('/api/admin/users', { cookie: adminCk })
+    const sc = users.data.find((u: any) => u.email === 'sc@m.org')
+    expect(sc.permissions).toEqual([{ userId: sc.id, eventId, role: 'scorer' }])
+    await call(`/api/admin/users/${sc.id}/permissions`, { method: 'PUT', body: { eventId, role: null }, cookie: adminCk })
+    const after = await call('/api/admin/users', { cookie: adminCk })
+    expect(after.data.find((u: any) => u.id === sc.id).permissions).toEqual([])
+  })
+})
+
+describe('events & visibility', () => {
+  it('users only see events they have permission on', async () => {
+    const { opCk, outCk } = await setup()
+    expect((await call('/api/events', { cookie: opCk })).data).toHaveLength(1)
+    expect((await call('/api/events', { cookie: outCk })).data).toHaveLength(0)
+  })
+
+  it('scorer cannot edit event config, operator can', async () => {
+    const { eventId, scCk, opCk } = await setup()
+    const body = { ...eventInput, headcount: 8 }
+    expect((await call(`/api/events/${eventId}`, { method: 'PUT', body, cookie: scCk })).status).toBe(403)
+    const ok = await call(`/api/events/${eventId}`, { method: 'PUT', body, cookie: opCk })
+    expect(ok.status).toBe(200)
+    expect(ok.data.headcount).toBe(8)
+  })
+
+  it('rejects invalid config', async () => {
+    const { eventId, opCk } = await setup()
+    const r = await call(`/api/events/${eventId}`, { method: 'PUT', body: { ...eventInput, headcount: 0 }, cookie: opCk })
+    expect(r.status).toBe(400)
+  })
+})
+
+describe('public apply', () => {
+  it('exposes only open events and validates answers', async () => {
+    const { eventId, opCk } = await setup()
+    const pub = await call(`/api/public/events/${eventId}`)
+    expect(pub.data.formFields).toHaveLength(6)
+    expect(pub.data.transitions).toBeUndefined()
+    const bad = await call(`/api/public/events/${eventId}/apply`, { method: 'POST', body: { answers: { name: '' } } })
+    expect(bad.status).toBe(400)
+    await call(`/api/events/${eventId}`, { method: 'PUT', body: { ...eventInput, status: 'closed' }, cookie: opCk })
+    expect((await call(`/api/public/events/${eventId}`)).status).toBe(404)
+  })
+})
+
+describe('pipeline', () => {
+  it('lists candidates for viewers only', async () => {
+    const { eventId, scCk, outCk } = await setup()
+    const list = await call(`/api/events/${eventId}/candidates`, { cookie: scCk })
+    expect(list.data[0].name).toBe('王小明')
+    expect(list.data[0].stageId).toBe('s-applied')
+    expect((await call(`/api/events/${eventId}/candidates`, { cookie: outCk })).status).toBe(404)
+  })
+
+  it('operator moves candidate, emails land in outbox; scorer cannot move', async () => {
+    const { eventId, opCk, scCk } = await setup()
+    const [cand] = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
+    expect((await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-interview' }, cookie: scCk })).status).toBe(403)
+    expect((await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-offer' }, cookie: opCk })).status).toBe(400)
+    const moved = await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-interview' }, cookie: opCk })
+    expect(moved.status).toBe(200)
+    expect(moved.data.candidate.stageId).toBe('s-interview')
+    const outbox = await call(`/api/events/${eventId}/outbox`, { cookie: opCk })
+    expect(outbox.data.map((m: any) => m.to).sort()).toEqual(['hr@m.org', 'lead@m.org', 'ming@x.com'])
+  })
+
+  it('scorers score current stage; detail shows scores; invalid score rejected', async () => {
+    const { eventId, opCk, scCk, outCk } = await setup()
+    const [cand] = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
+    await call(`/api/candidates/${cand.id}/move`, { method: 'POST', body: { toStageId: 's-interview' }, cookie: opCk })
+    const body = { stageId: 's-interview', values: { 'c-comm': 4, 'c-exp': 3 }, comment: '不錯' }
+    expect((await call(`/api/candidates/${cand.id}/scores`, { method: 'PUT', body, cookie: outCk })).status).toBe(404)
+    expect((await call(`/api/candidates/${cand.id}/scores`, { method: 'PUT', body: { ...body, values: { 'c-comm': 9 } }, cookie: scCk })).status).toBe(400)
+    expect((await call(`/api/candidates/${cand.id}/scores`, { method: 'PUT', body, cookie: scCk })).status).toBe(200)
+    // upsert: same user scoring again replaces
+    await call(`/api/candidates/${cand.id}/scores`, { method: 'PUT', body: { ...body, values: { 'c-comm': 5, 'c-exp': 5 } }, cookie: scCk })
+    const detail = await call(`/api/candidates/${cand.id}`, { cookie: opCk })
+    expect(detail.data.scores).toHaveLength(1)
+    expect(detail.data.scores[0].values['c-comm']).toBe(5)
+    expect(detail.data.emails).toHaveLength(3)
+  })
+})

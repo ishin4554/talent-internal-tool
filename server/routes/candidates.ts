@@ -1,0 +1,47 @@
+import { validateScore } from '../../shared/scoring.ts'
+import { allowedTargets, moveCandidate } from '../../shared/workflow.ts'
+import { candidateFor } from '../access.ts'
+import { body, fail, ok, router } from '../http.ts'
+import { moveSchema, scoreSchema } from '../schemas.ts'
+
+export const candidateRoutes = router()
+  .get('/:id', (c) => {
+    const { event, candidate } = candidateFor(c, c.req.param('id'), 'view')
+    const repo = c.get('repo')
+    const userNames = Object.fromEntries(repo.listUsers().map((u) => [u.id, u.name]))
+    const scores = repo.scoresForCandidate(candidate.id).map((s) => ({ ...s, userName: userNames[s.userId] ?? '已刪除使用者' }))
+    const history = candidate.history.map((h) => ({ ...h, byName: h.byUserId ? (userNames[h.byUserId] ?? '已刪除使用者') : null }))
+    return ok(c, {
+      candidate: { ...candidate, history },
+      scores,
+      emails: repo.outboxForCandidate(candidate.id),
+      allowedTargets: allowedTargets(event, candidate.stageId).map((s) => s.id),
+    })
+  })
+  .post('/:id/move', async (c) => {
+    const { event, candidate } = candidateFor(c, c.req.param('id'), 'operate')
+    const { toStageId } = await body(c, moveSchema)
+    const repo = c.get('repo')
+    const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now())
+    if (!result.ok) return fail(c, 400, result.error)
+    // Stage change and its emails are persisted atomically.
+    const emails = repo.tx(() => {
+      repo.saveCandidate(result.value.candidate)
+      return result.value.emails.map((e) => repo.insertEmail({ ...e, eventId: event.id, candidateId: candidate.id }))
+    })
+    return ok(c, { candidate: result.value.candidate, emails })
+  })
+  .put('/:id/scores', async (c) => {
+    const { event, candidate } = candidateFor(c, c.req.param('id'), 'score')
+    const input = await body(c, scoreSchema)
+    const stage = event.stages.find((s) => s.id === input.stageId)
+    if (!stage) return fail(c, 400, '找不到此階段')
+    const reached = candidate.history.some((h) => h.to === stage.id)
+    if (!reached) return fail(c, 400, '人選尚未進入此階段')
+    const values = validateScore(stage, input.values)
+    if (!values.ok) return fail(c, 400, values.error)
+    const score = c.get('repo').upsertScore({
+      candidateId: candidate.id, stageId: stage.id, userId: c.get('user').id, values: values.value, comment: input.comment,
+    })
+    return ok(c, score)
+  })

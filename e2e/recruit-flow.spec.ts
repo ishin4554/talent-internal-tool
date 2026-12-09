@@ -1,0 +1,132 @@
+import { expect, type Page, test } from '@playwright/test'
+
+async function login(page: Page, email: string) {
+  await page.goto('/')
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('button', { name: '登入' }).click()
+  await expect(page.getByRole('heading', { name: '招募事件' })).toBeVisible()
+}
+
+async function logout(page: Page) {
+  await page.getByRole('button', { name: '登出' }).click()
+}
+
+async function eventId(page: Page): Promise<string> {
+  const res = await page.request.get('/api/events')
+  return (await res.json()).data[0].id
+}
+
+const pause = (page: Page, ms = 700) => page.waitForTimeout(ms)
+
+test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → 權限', async ({ page }) => {
+  // 1. Admin sees the event list, grabs the public form link
+  await login(page, 'admin@mentorship.org')
+  const id = await eventId(page)
+  await pause(page)
+  await logout(page)
+
+  // 2. An applicant (not logged in) fills the public form
+  await page.goto(`/apply/${id}`)
+  await expect(page.getByRole('heading', { name: '第九屆引水人招募' })).toBeVisible()
+  await pause(page, 1000)
+  await page.getByRole('button', { name: '送出報名' }).click()
+  await expect(page.getByText('必填').first()).toBeVisible()
+  await pause(page)
+  await page.getByLabel('姓名').fill('周子晴')
+  await page.getByLabel('Email').fill('tzuching@example.com')
+  await page.getByLabel('想參加的組別').selectOption('設計')
+  await page.getByLabel('工作年資').fill('5')
+  await page.getByLabel('為什麼想加入？').fill('上一屆是學員，想換個角色帶人。')
+  await pause(page, 500)
+  await page.getByRole('button', { name: '送出報名' }).click()
+  await expect(page.getByText('報名已送出')).toBeVisible()
+  await pause(page, 1000)
+  await login(page, 'admin@mentorship.org')
+
+  // 3. Pipeline kanban: new applicant appears; drag to 書審
+  await page.getByRole('link', { name: /第九屆引水人招募/ }).first().click()
+  const applied = page.locator('.lane[data-stage="已報名"]')
+  const card = applied.getByRole('button', { name: /周子晴/ })
+  await expect(card).toBeVisible()
+  await pause(page)
+  await card.dragTo(page.locator('.lane[data-stage="書審"]'))
+  await expect(page.getByText('周子晴 已移到「書審」')).toBeVisible()
+  await pause(page)
+
+  // 4. Detail panel: score 書審, move to 面試 (triggers invitation email)
+  await page.locator('.lane[data-stage="書審"]').getByRole('button', { name: /周子晴/ }).click()
+  const panel = page.getByRole('dialog', { name: '人選詳細資料' })
+  await expect(panel.getByRole('heading', { name: '周子晴' })).toBeVisible()
+  await panel.getByRole('radiogroup', { name: '動機與適配' }).getByRole('radio', { name: '4' }).click()
+  await panel.getByLabel('評語').fill('動機明確')
+  await panel.getByRole('button', { name: '送出評分' }).click()
+  await expect(panel.getByText('已儲存評分')).toBeVisible()
+  await pause(page)
+  await panel.getByRole('button', { name: /^面試/ }).click()
+  await expect(panel.getByText('已寄出 1 封信')).toBeVisible()
+  await expect(panel.getByText('第九屆引水人招募｜面試邀請')).toBeVisible()
+  await pause(page, 1000)
+  await page.keyboard.press('Escape')
+
+  // 5. Filterable list
+  await page.getByRole('link', { name: '名單' }).click()
+  await page.getByLabel('想參加的組別').selectOption('工程')
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await pause(page)
+  await page.getByLabel('想參加的組別').selectOption('')
+  await page.getByLabel('搜尋').fill('子晴')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await pause(page)
+
+  // 6. Settings: add a scorecard criterion to 面試 and save
+  await page.getByRole('link', { name: '設定' }).click()
+  await expect(page.getByRole('heading', { name: '狀態切換與寄信' })).toBeVisible()
+  await page.locator('.stage-edit').nth(2).getByRole('button', { name: '＋ 打分項目' }).click()
+  await page.locator('.stage-edit').nth(2).getByLabel('打分項目').last().fill('文化契合')
+  await page.getByRole('button', { name: '儲存設定' }).click()
+  await expect(page.getByText('設定已儲存')).toBeVisible()
+  await pause(page)
+
+  // 7. Outbox
+  await page.getByRole('link', { name: '寄信紀錄' }).click()
+  await expect(page.getByText('寄給 tzuching@example.com')).toBeVisible()
+  await pause(page)
+
+  // 8. Admin: add a new interviewer as scorer
+  await page.getByRole('link', { name: '權限管理' }).click()
+  await page.getByPlaceholder('姓名').fill('面試官 Leo')
+  await page.getByPlaceholder('Email').fill('leo@mentorship.org')
+  await page.getByRole('button', { name: '新增成員' }).click()
+  await page.getByLabel('面試官 Leo 在 第九屆引水人招募 的權限').selectOption('scorer')
+  await expect(page.getByLabel('面試官 Leo 在 第九屆引水人招募 的權限')).toHaveValue('scorer')
+  await pause(page)
+  await logout(page)
+
+  // 9. Scorer: can score, cannot move or configure
+  await login(page, 'leo@mentorship.org')
+  await page.getByRole('link', { name: /第九屆引水人招募/ }).first().click()
+  await expect(page.getByText('你只能打分')).toBeVisible()
+  await expect(page.getByRole('link', { name: '設定' })).toHaveCount(0)
+  await page.locator('.lane[data-stage="面試"]').getByRole('button', { name: /周子晴/ }).click()
+  await expect(panel.getByRole('heading', { name: '移動到' })).toHaveCount(0)
+  const interviewCard = panel.getByRole('region', { name: '面試打分表' })
+  for (const [label, n] of [['溝通表達', '4'], ['相關經驗', '5'], ['投入時間', '3'], ['文化契合', '4']]) {
+    await interviewCard.getByRole('radiogroup', { name: label }).getByRole('radio', { name: n }).click()
+  }
+  await interviewCard.getByRole('button', { name: '送出評分' }).click()
+  await expect(interviewCard.getByText('已儲存評分')).toBeVisible()
+  await expect(interviewCard.getByText(/平均 80 分，1 人評/)).toBeVisible()
+  await pause(page, 1200)
+})
+
+test('沒有權限的成員看不到招募事件', async ({ page }) => {
+  await login(page, 'admin@mentorship.org')
+  await page.getByRole('link', { name: '權限管理' }).click()
+  await page.getByPlaceholder('姓名').fill('路人')
+  await page.getByPlaceholder('Email').fill('nobody@mentorship.org')
+  await page.getByRole('button', { name: '新增成員' }).click()
+  await expect(page.getByText('nobody@mentorship.org')).toBeVisible()
+  await logout(page)
+  await login(page, 'nobody@mentorship.org')
+  await expect(page.getByText('你目前沒有任何招募事件的權限')).toBeVisible()
+})

@@ -1,0 +1,53 @@
+import { z } from 'zod'
+
+const id = z.string().min(1).max(80)
+const text = (max: number) => z.string().max(max)
+
+export const loginSchema = z.object({ email: z.string().email() })
+
+export const userCreateSchema = z.object({
+  email: z.string().email(),
+  name: text(80).min(1),
+  isAdmin: z.boolean().optional(),
+})
+export const userPatchSchema = z.object({ name: text(80).min(1).optional(), isAdmin: z.boolean().optional() })
+export const permissionSchema = z.object({ eventId: id, role: z.enum(['operator', 'scorer']).nullable() })
+
+const formField = z.object({
+  key: z.string().regex(/^[a-zA-Z][\w-]{0,39}$/, 'key 只能用英數與底線'),
+  label: text(120).min(1),
+  type: z.enum(['text', 'textarea', 'email', 'url', 'number', 'select', 'checkbox']),
+  required: z.boolean(),
+  options: z.array(text(120)).max(50).optional(),
+  system: z.boolean().optional(),
+})
+const stage = z.object({
+  id,
+  name: text(40),
+  criteria: z.array(z.object({ id, label: text(80), max: z.number().int() })).max(20),
+})
+const emailAction = z.object({
+  type: z.literal('email'),
+  recipient: z.enum(['candidate', 'custom']),
+  customTo: text(500).optional(),
+  subject: text(200).min(1),
+  body: text(10000),
+})
+export const eventSchema = z.object({
+  title: text(120),
+  targetRole: text(120),
+  jd: text(20000),
+  headcount: z.number().int(),
+  status: z.enum(['draft', 'open', 'closed']),
+  formFields: z.array(formField).max(60),
+  stages: z.array(stage).max(20),
+  transitions: z.array(z.object({ id, from: id, to: id, actions: z.array(emailAction).max(10) })).max(200),
+})
+
+export const applySchema = z.object({ answers: z.record(z.string(), z.unknown()) })
+export const moveSchema = z.object({ toStageId: id })
+export const scoreSchema = z.object({
+  stageId: id,
+  values: z.record(z.string(), z.number()),
+  comment: text(5000).default(''),
+})

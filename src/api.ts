@@ -1,0 +1,62 @@
+import type { Candidate, EventRole, OutboxEmail, RecruitEvent, Score, StageChange, User } from '../shared/types.ts'
+import type { ScoreSummary } from '../shared/scoring.ts'
+import type { EventInput } from '../shared/eventConfig.ts'
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public details?: unknown) {
+    super(message)
+  }
+}
+
+async function request<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: init.method ?? 'GET',
+    credentials: 'same-origin',
+    headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  })
+  const json = await res.json().catch(() => ({ success: false, error: `伺服器回應異常（${res.status}）` }))
+  if (!json.success) throw new ApiError(res.status, json.error ?? '發生錯誤', json.details)
+  return json.data as T
+}
+
+export type EventWithRole = RecruitEvent & { role: EventRole | null; candidateCount?: number }
+export type CandidateRow = Candidate & { summary: ScoreSummary | null; scoredByMe: boolean }
+export type CandidateDetail = {
+  candidate: Candidate & { history: (StageChange & { byName: string | null })[] }
+  scores: (Score & { userName: string })[]
+  emails: OutboxEmail[]
+  allowedTargets: string[]
+}
+export type AdminUser = User & { permissions: { eventId: string; role: EventRole }[] }
+export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd' | 'headcount' | 'formFields'>
+
+export const api = {
+  me: () => request<{ user: User; roles: Record<string, EventRole | null> }>('/me'),
+  login: (email: string) => request<User>('/auth/login', { method: 'POST', body: { email } }),
+  logout: () => request<null>('/auth/logout', { method: 'POST' }),
+
+  events: () => request<EventWithRole[]>('/events'),
+  event: (id: string) => request<EventWithRole>(`/events/${id}`),
+  createEvent: (input: EventInput) => request<RecruitEvent>('/events', { method: 'POST', body: input }),
+  saveEvent: (id: string, input: EventInput) => request<RecruitEvent>(`/events/${id}`, { method: 'PUT', body: input }),
+  candidates: (eventId: string) => request<CandidateRow[]>(`/events/${eventId}/candidates`),
+  outbox: (eventId: string) => request<OutboxEmail[]>(`/events/${eventId}/outbox`),
+
+  candidate: (id: string) => request<CandidateDetail>(`/candidates/${id}`),
+  move: (id: string, toStageId: string) =>
+    request<{ candidate: Candidate; emails: OutboxEmail[] }>(`/candidates/${id}/move`, { method: 'POST', body: { toStageId } }),
+  score: (id: string, body: { stageId: string; values: Record<string, number>; comment: string }) =>
+    request<Score>(`/candidates/${id}/scores`, { method: 'PUT', body }),
+
+  users: () => request<AdminUser[]>('/admin/users'),
+  createUser: (body: { email: string; name: string; isAdmin: boolean }) => request<User>('/admin/users', { method: 'POST', body }),
+  updateUser: (id: string, body: { name?: string; isAdmin?: boolean }) => request<User>(`/admin/users/${id}`, { method: 'PATCH', body }),
+  deleteUser: (id: string) => request<null>(`/admin/users/${id}`, { method: 'DELETE' }),
+  setPermission: (userId: string, eventId: string, role: EventRole | null) =>
+    request(`/admin/users/${userId}/permissions`, { method: 'PUT', body: { eventId, role } }),
+
+  publicEvent: (id: string) => request<PublicEvent>(`/public/events/${id}`),
+  apply: (id: string, answers: Record<string, unknown>) =>
+    request<{ id: string }>(`/public/events/${id}/apply`, { method: 'POST', body: { answers } }),
+}

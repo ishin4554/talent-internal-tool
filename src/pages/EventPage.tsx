@@ -1,0 +1,72 @@
+import { NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
+import { api } from '../api.ts'
+import { CandidatePanel } from '../components/CandidatePanel.tsx'
+import { useAsync } from '../useAsync.ts'
+import { CandidateList } from './CandidateList.tsx'
+import { OutboxPage } from './Outbox.tsx'
+import { PipelineBoard } from './PipelineBoard.tsx'
+import { EventSettings } from './settings/EventSettings.tsx'
+
+export function EventPage() {
+  const { eventId = '' } = useParams()
+  const [params, setParams] = useSearchParams()
+  const eventQ = useAsync(() => api.event(eventId), [eventId])
+  const candQ = useAsync(() => api.candidates(eventId), [eventId])
+  const event = eventQ.data
+  const selected = params.get('c')
+
+  const select = (id: string | null) => {
+    const next = new URLSearchParams(params)
+    if (id) next.set('c', id)
+    else next.delete('c')
+    setParams(next)
+  }
+
+  if (eventQ.error) return <p className="page error">{eventQ.error}</p>
+  if (!event) return null
+  const canOperate = event.role === 'operator'
+  const base = `/events/${event.id}`
+  const applyUrl = `${window.location.origin}/apply/${event.id}`
+  const shared = { event, candidates: candQ.data ?? [], onSelect: select, reload: candQ.reload, canOperate }
+
+  return (
+    <section className="page event-page">
+      <header className="page-head">
+        <div>
+          <h1>{event.title}</h1>
+          <p className="muted">
+            招募 {event.targetRole || '（未設定對象）'}，目標 {event.headcount} 人
+            {!canOperate && <span className="tag">你只能打分</span>}
+          </p>
+        </div>
+        {event.status === 'open' && (
+          <a className="btn" href={applyUrl} target="_blank" rel="noreferrer">開啟報名表</a>
+        )}
+      </header>
+      <nav className="tabs">
+        <NavLink end to={base}>Pipeline</NavLink>
+        <NavLink to={`${base}/list`}>名單</NavLink>
+        {canOperate && <NavLink to={`${base}/settings`}>設定</NavLink>}
+        {canOperate && <NavLink to={`${base}/outbox`}>寄信紀錄</NavLink>}
+      </nav>
+      <Routes>
+        <Route index element={<PipelineBoard {...shared} />} />
+        <Route path="list" element={<CandidateList {...shared} />} />
+        {canOperate && (
+          <Route path="settings" element={<EventSettings event={event} onSaved={eventQ.reload} candidates={candQ.data ?? []} />} />
+        )}
+        {canOperate && <Route path="outbox" element={<OutboxPage eventId={event.id} />} />}
+      </Routes>
+      {selected && (
+        <CandidatePanel
+          key={selected}
+          candidateId={selected}
+          event={event}
+          canOperate={canOperate}
+          onClose={() => select(null)}
+          onChanged={candQ.reload}
+        />
+      )}
+    </section>
+  )
+}
