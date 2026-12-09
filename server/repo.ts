@@ -7,6 +7,7 @@ type Row = Record<string, unknown>
 const parse = <T>(row: Row | undefined): T | null => (row ? (JSON.parse(String(row.data)) as T) : null)
 const toUser = (r: Row): User => ({ id: String(r.id), email: String(r.email), name: String(r.name), isAdmin: r.is_admin === 1 })
 export interface LoginCode {
+  challengeHash: string
   email: string
   codeHash: string
   createdAt: string
@@ -72,22 +73,41 @@ export function createRepo(db: Db, now: () => string = () => new Date().toISOStr
     },
     deleteSession: (token: string) => void db.prepare('DELETE FROM sessions WHERE token = ?').run(token),
 
-    // login codes (one active code per email; a new code replaces the old one)
-    findLoginCode(email: string): LoginCode | null {
-      const r = db.prepare('SELECT * FROM login_codes WHERE email = ?').get(email)
+    // login codes: one row per requesting browser (challenge), so another browser cannot burn your code
+    findLoginCode(challengeHash: string): LoginCode | null {
+      const r = db.prepare('SELECT * FROM login_codes WHERE challenge_hash = ?').get(challengeHash)
       return r
-        ? { email: String(r.email), codeHash: String(r.code_hash), createdAt: String(r.created_at), expiresAt: String(r.expires_at), attempts: Number(r.attempts) }
+        ? {
+            challengeHash: String(r.challenge_hash), email: String(r.email), codeHash: String(r.code_hash),
+            createdAt: String(r.created_at), expiresAt: String(r.expires_at), attempts: Number(r.attempts),
+          }
         : null
     },
-    saveLoginCode(c: LoginCode) {
+    insertLoginCode(c: LoginCode) {
       db.prepare(
-        `INSERT INTO login_codes (email, code_hash, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, created_at = excluded.created_at,
-         expires_at = excluded.expires_at, attempts = excluded.attempts`,
-      ).run(c.email, c.codeHash, c.createdAt, c.expiresAt, c.attempts)
+        'INSERT INTO login_codes (challenge_hash, email, code_hash, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?, ?)',
+      ).run(c.challengeHash, c.email, c.codeHash, c.createdAt, c.expiresAt, c.attempts)
     },
-    bumpLoginAttempts: (email: string) => void db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?').run(email),
-    deleteLoginCode: (email: string) => void db.prepare('DELETE FROM login_codes WHERE email = ?').run(email),
+    bumpLoginAttempts: (challengeHash: string) =>
+      void db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE challenge_hash = ?').run(challengeHash),
+    deleteLoginCode: (challengeHash: string) => void db.prepare('DELETE FROM login_codes WHERE challenge_hash = ?').run(challengeHash),
+    deleteLoginCodesFor: (email: string) => void db.prepare('DELETE FROM login_codes WHERE email = ?').run(email),
+    addLoginEvent(email: string, kind: 'issue' | 'fail'): string {
+      const id = randomUUID()
+      db.prepare('INSERT INTO login_events (id, email, kind, at) VALUES (?, ?, ?, ?)').run(id, email, kind, now())
+      return id
+    },
+    deleteLoginEvent: (id: string) => void db.prepare('DELETE FROM login_events WHERE id = ?').run(id),
+    countLoginEvents: (email: string, kind: 'issue' | 'fail', sinceIso: string): number =>
+      Number(db.prepare('SELECT COUNT(*) AS n FROM login_events WHERE email = ? AND kind = ? AND at > ?').get(email, kind, sinceIso)?.n ?? 0),
+    lastLoginEventAt(email: string, kind: 'issue' | 'fail'): string | null {
+      const r = db.prepare('SELECT MAX(at) AS at FROM login_events WHERE email = ? AND kind = ?').get(email, kind)
+      return r?.at ? String(r.at) : null
+    },
+    purgeLoginData(nowIso: string, eventsBeforeIso: string) {
+      db.prepare('DELETE FROM login_codes WHERE expires_at <= ?').run(nowIso)
+      db.prepare('DELETE FROM login_events WHERE at <= ?').run(eventsBeforeIso)
+    },
 
     // permissions
     listPermissions: (): EventPermission[] => db.prepare('SELECT * FROM permissions').all().map(toPerm),

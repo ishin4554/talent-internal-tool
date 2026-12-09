@@ -146,7 +146,7 @@ textarea { width: 100%; resize: vertical; }
 .mail-status { float: right; font-size: 0.78rem; color: var(--muted); }
 .mail-sent { color: var(--kelp); }
 .mail-failed { color: var(--signal); }
-.login-card .link-btn { margin-top: 10px; padding-left: 0; }
+.login-card .link-btn { margin-left: 14px; }
 .mail pre { white-space: pre-wrap; font-family: inherit; margin: 10px 0 0; }
 .criterion { border: 0; padding: 0; margin: 0 0 10px; }
 .criterion legend { font-size: 0.9rem; margin-bottom: 4px; }

@@ -26,7 +26,8 @@ pnpm e2e                         # Playwright，會錄影到 test-results/
 
 ## 登入與寄信
 
-- 登入：Email 一次性登入碼（6 位數、10 分鐘有效、錯 5 次作廢、每分鐘最多重寄一次；不論 Email 是否開通回應都一樣）。
+- 登入：Email 一次性登入碼。6 位數、10 分鐘有效；登入碼綁定申請的瀏覽器（HttpOnly cookie），錯 5 次作廢。
+  同一 Email 每分鐘最多寄一次、每小時最多 10 組碼、每小時最多錯 25 次。不論 Email 是否開通，回應內容與時間都一樣。
 - 寄信服務用 SMTP，任何供應商都可以（Gmail / SES / Resend / Mailgun…）：
 
 | 環境變數 | 說明 |
@@ -34,5 +35,6 @@ pnpm e2e                         # Playwright，會錄影到 test-results/
 | `SMTP_URL` | 例如 `smtps://user:pass@smtp.example.com:465`。設定後登入碼與狀態切換信會真的寄出 |
 | `MAIL_FROM` | 寄件者，例如 `曼陀號招募組 <recruit@example.org>`（有 `SMTP_URL` 時必填） |
 | `MAIL_FILE` | 沒有 SMTP 時，把信寫進這個 JSONL 檔（E2E 用） |
+| `OTP_SECRET` | 登入碼雜湊用的密鑰；不設的話每次重啟都會隨機產生（未用的登入碼失效） |
 
 沒有設定 `SMTP_URL` 時不會寄出任何信：登入碼印在 API 的終端機（或 `MAIL_FILE`），伺服器只聽 127.0.0.1。

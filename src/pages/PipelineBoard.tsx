@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { allowedTargets } from '../../shared/workflow.ts'
 import { api, type CandidateRow, type EventWithRole } from '../api.ts'
 import { CandidateCard } from '../components/CandidateCard.tsx'
+import { mailSummary } from '../mailSummary.ts'
 
 interface Props {
   event: EventWithRole
@@ -23,9 +24,8 @@ export function PipelineBoard({ event, candidates, canOperate, onSelect, reload 
     try {
       const { emails } = await api.move(cand.id, stageId, cand.stageId)
       const to = event.stages.find((s) => s.id === stageId)?.name
-      const failed = emails.filter((m) => m.status === 'failed').length
-      const mailNote = emails.length ? `，寄出 ${emails.length - failed} 封信${failed ? `，${failed} 封寄送失敗` : ''}` : ''
-      setMessage({ kind: failed ? 'error' : 'ok', text: `${cand.name} 已移到「${to}」${mailNote}` })
+      const mail = mailSummary(emails)
+      setMessage({ kind: mail.failed ? 'error' : 'ok', text: `${cand.name} 已移到「${to}」${mail.text ? `，${mail.text}` : ''}` })
       await reload()
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : '移動失敗' })

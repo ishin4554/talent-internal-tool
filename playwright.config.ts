@@ -13,7 +13,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'rm -f e2e.db e2e-mail.jsonl && DB_PATH=e2e.db pnpm -s seed && MAIL_FILE=e2e-mail.jsonl DB_PATH=e2e.db API_PORT=8797 pnpm -s start:api',
+      command: 'rm -f e2e.db e2e-mail.jsonl && DB_PATH=e2e.db pnpm -s seed && OTP_RESEND_SECONDS=0 MAIL_FILE=e2e-mail.jsonl DB_PATH=e2e.db API_PORT=8797 pnpm -s start:api',
       url: 'http://localhost:8797/api/me',
       reuseExistingServer: false,
     },

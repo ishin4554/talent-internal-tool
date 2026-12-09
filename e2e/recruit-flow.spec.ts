@@ -89,7 +89,7 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await expect(panel.getByText('已儲存評分')).toBeVisible()
   await pause(page)
   await panel.getByRole('button', { name: /^面試/ }).click()
-  await expect(panel.getByText('已寄出 1 封信')).toBeVisible()
+  await expect(panel.getByText('1 封信僅記錄（未設定寄信服務）')).toBeVisible()
   await expect(panel.getByText('第九屆引水人招募｜面試邀請')).toBeVisible()
   await pause(page, 1000)
   await page.keyboard.press('Escape')

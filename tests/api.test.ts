@@ -21,15 +21,21 @@ async function call(path: string, init: { method?: string; body?: unknown; cooki
 }
 
 async function login(email: string) {
-  expect((await call('/api/auth/request-code', { method: 'POST', body: { email } })).status).toBe(200)
+  const req = await app.request('/api/auth/request-code', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  expect(req.status).toBe(200)
+  const challenge = (req.headers.get('set-cookie') ?? '').split(';')[0]
   const code = mailer.lastCodeFor(email)
   const res = await app.request('/api/auth/verify', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', cookie: challenge },
     body: JSON.stringify({ email, code }),
   })
   expect(res.status).toBe(200)
-  return (res.headers.get('set-cookie') ?? '').split(';')[0]
+  return (res.headers.get('set-cookie') ?? '').match(/sid=[^;]+/)?.[0] ?? ''
 }
 
 const { id: _id, createdAt: _c, ...eventInput } = makeEvent()

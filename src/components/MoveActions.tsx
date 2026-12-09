@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Candidate } from '../../shared/types.ts'
 import { api, type EventWithRole } from '../api.ts'
+import { mailSummary } from '../mailSummary.ts'
 
 interface Props {
   candidate: Candidate
@@ -17,8 +18,7 @@ export function MoveActions({ candidate, event, targets, onMoved }: Props) {
     setBusy(true)
     try {
       const { emails } = await api.move(candidate.id, to, candidate.stageId)
-      const failed = emails.filter((m) => m.status === 'failed').length
-      setMsg(emails.length ? `已寄出 ${emails.length - failed} 封信${failed ? `，${failed} 封寄送失敗（見寄信紀錄）` : ''}` : null)
+      setMsg(mailSummary(emails).text || null)
       await onMoved()
     } catch (err) {
       setMsg(err instanceof Error ? err.message : '移動失敗')

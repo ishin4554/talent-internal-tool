@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs'
 import nodemailer from 'nodemailer'
+import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js'
 
 export interface MailMessage {
   to: string
@@ -51,7 +52,8 @@ export function createConsoleMailer(): Mailer {
 }
 
 export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
-  const transport = nodemailer.createTransport(smtpUrl)
+  // Bounded timeouts: a hung SMTP server must not hold API requests for minutes.
+  const transport = nodemailer.createTransport({ url: smtpUrl, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 } as SMTPTransport.Options)
   return {
     delivers: true,
     async send(msg) {

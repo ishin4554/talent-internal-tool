@@ -1,4 +1,6 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
+
+const RESEND_SECONDS = 60
 import { api } from '../api.ts'
 
 export function LoginPage({ onLogin }: { onLogin: () => Promise<void> }) {
@@ -8,6 +10,13 @@ export function LoginPage({ onLogin }: { onLogin: () => Promise<void> }) {
   const [info, setInfo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown(cooldown - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
 
   async function guard(action: () => Promise<void>) {
     setBusy(true)
@@ -27,6 +36,7 @@ export function LoginPage({ onLogin }: { onLogin: () => Promise<void> }) {
       const { message } = await api.requestCode(email)
       setInfo(message)
       setStep('code')
+      setCooldown(RESEND_SECONDS)
     })
   }
 
@@ -49,7 +59,9 @@ export function LoginPage({ onLogin }: { onLogin: () => Promise<void> }) {
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
           </label>
           {error && <p className="error" role="alert">{error}</p>}
-          <button className="btn primary" type="submit" disabled={busy}>寄送登入碼</button>
+          <button className="btn primary" type="submit" disabled={busy || cooldown > 0}>
+            {cooldown > 0 ? `${cooldown} 秒後可重寄` : '寄送登入碼'}
+          </button>
         </form>
       ) : (
         <form onSubmit={verify} className="login-card">
