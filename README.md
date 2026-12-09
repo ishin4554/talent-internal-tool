@@ -24,5 +24,15 @@ pnpm e2e                         # Playwright，會錄影到 test-results/
 
 ## 尚未接上（刻意保留）
 
-- **登入**：目前只有免密碼 Email 登入，且預設關閉；需 `AUTH_MODE=dev`（`pnpm dev` 已帶）才會開，並只聽 127.0.0.1、production 一律關閉。正式使用前需改成 SSO 或 Email OTP。
-- **寄信**：狀態切換產生的信件寫入「寄信紀錄」（outbox），尚未接真正的寄信服務。
+## 登入與寄信
+
+- 登入：Email 一次性登入碼（6 位數、10 分鐘有效、錯 5 次作廢、每分鐘最多重寄一次；不論 Email 是否開通回應都一樣）。
+- 寄信服務用 SMTP，任何供應商都可以（Gmail / SES / Resend / Mailgun…）：
+
+| 環境變數 | 說明 |
+|---|---|
+| `SMTP_URL` | 例如 `smtps://user:pass@smtp.example.com:465`。設定後登入碼與狀態切換信會真的寄出 |
+| `MAIL_FROM` | 寄件者，例如 `曼陀號招募組 <recruit@example.org>`（有 `SMTP_URL` 時必填） |
+| `MAIL_FILE` | 沒有 SMTP 時，把信寫進這個 JSONL 檔（E2E 用） |
+
+沒有設定 `SMTP_URL` 時不會寄出任何信：登入碼印在 API 的終端機（或 `MAIL_FILE`），伺服器只聽 127.0.0.1。

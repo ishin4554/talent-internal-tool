@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "AUTH_MODE=dev concurrently -k -n api,web \"tsx watch server/main.ts\" \"vite\"",
+    "dev": "concurrently -k -n api,web \"tsx watch server/main.ts\" \"vite\"",
     "start:api": "tsx server/main.ts",
     "seed": "tsx server/seed.ts",
     "build": "tsc -b && vite build",
@@ -14,6 +14,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "hono": "^5.0.0",
+    "nodemailer": "^10.6.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
@@ -22,6 +23,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

@@ -113,6 +113,9 @@ export interface OutboxEmail {
   subject: string
   body: string
   createdAt: string
+  /** pending → sent | failed; logged = no mail service configured, only recorded here. */
+  status: 'pending' | 'sent' | 'failed' | 'logged'
+  error?: string
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }

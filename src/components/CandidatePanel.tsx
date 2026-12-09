@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { api, type EventWithRole } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
+import { MailItem } from './MailItem.tsx'
 import { MoveActions } from './MoveActions.tsx'
 import { ScorePanel } from './ScorePanel.tsx'
 
@@ -76,12 +77,7 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
             {data.emails.length > 0 && (
               <section className="panel-sec">
                 <h3>已寄出的信</h3>
-                {data.emails.map((m) => (
-                  <details key={m.id} className="mail">
-                    <summary>{m.subject}<span className="muted small">　寄給 {m.to}</span></summary>
-                    <pre>{m.body}</pre>
-                  </details>
-                ))}
+                {data.emails.map((m) => <MailItem key={m.id} mail={m} />)}
               </section>
             )}
           </>

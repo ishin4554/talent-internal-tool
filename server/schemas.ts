@@ -3,7 +3,8 @@ import { z } from 'zod'
 const id = z.string().min(1).max(80)
 const text = (max: number) => z.string().max(max)
 
-export const loginSchema = z.object({ email: z.string().email() })
+export const requestCodeSchema = z.object({ email: z.string().email() })
+export const verifySchema = z.object({ email: z.string().email(), code: z.string().regex(/^\d{6}$/) })
 
 export const userCreateSchema = z.object({
   email: z.string().email(),

@@ -3,9 +3,10 @@ import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { z } from 'zod'
 import type { User } from '../shared/types.ts'
+import type { Mailer } from './mailer.ts'
 import type { Repo } from './repo.ts'
 
-export type Env = { Variables: { user: User; repo: Repo } }
+export type Env = { Variables: { user: User; repo: Repo; mailer: Mailer } }
 export const router = () => new Hono<Env>()
 
 export const ok = <T>(c: Context, data: T, status: ContentfulStatusCode = 200) => c.json({ success: true, data }, status)

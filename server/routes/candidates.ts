@@ -2,6 +2,7 @@ import { canOperate } from '../../shared/permissions.ts'
 import { validateScore } from '../../shared/scoring.ts'
 import { allowedTargets, moveCandidate } from '../../shared/workflow.ts'
 import { candidateFor } from '../access.ts'
+import { deliver } from '../delivery.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { moveSchema, scoreSchema } from '../schemas.ts'
 
@@ -29,10 +30,12 @@ export const candidateRoutes = router()
     const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now())
     if (!result.ok) return fail(c, 400, result.error)
     // Stage change and its emails are persisted atomically.
-    const emails = repo.tx(() => {
+    const queued = repo.tx(() => {
       repo.saveCandidate(result.value.candidate)
       return result.value.emails.map((e) => repo.insertEmail({ ...e, eventId: event.id, candidateId: candidate.id }))
     })
+    // Delivery happens after commit: a mail failure never rolls back the stage change, it is recorded instead.
+    const emails = await deliver(c.get('mailer'), queued, repo.saveEmail)
     return ok(c, { candidate: result.value.candidate, emails })
   })
   .put('/:id/scores', async (c) => {

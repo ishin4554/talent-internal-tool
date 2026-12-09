@@ -143,6 +143,10 @@ textarea { width: 100%; resize: vertical; }
 .timeline { padding-left: 18px; margin: 0; display: grid; gap: 6px; }
 .mail { border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; background: #fff; }
 .mail summary { cursor: pointer; }
+.mail-status { float: right; font-size: 0.78rem; color: var(--muted); }
+.mail-sent { color: var(--kelp); }
+.mail-failed { color: var(--signal); }
+.login-card .link-btn { margin-top: 10px; padding-left: 0; }
 .mail pre { white-space: pre-wrap; font-family: inherit; margin: 10px 0 0; }
 .criterion { border: 0; padding: 0; margin: 0 0 10px; }
 .criterion legend { font-size: 0.9rem; margin-bottom: 4px; }

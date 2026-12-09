@@ -1,8 +1,33 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { expect, type Page, test } from '@playwright/test'
+
+const MAIL_FILE = 'e2e-mail.jsonl'
+
+function mailCount(): number {
+  return existsSync(MAIL_FILE) ? readFileSync(MAIL_FILE, 'utf8').trim().split('\n').filter(Boolean).length : 0
+}
+
+/** Login codes are written to MAIL_FILE by the API (no SMTP in E2E); wait for the newest one. */
+async function readNewCode(email: string, before: number): Promise<string> {
+  let code = ''
+  await expect
+    .poll(() => {
+      const lines = existsSync(MAIL_FILE) ? readFileSync(MAIL_FILE, 'utf8').trim().split('\n').slice(before) : []
+      const mail = lines.filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.to === email).at(-1)
+      code = mail?.text.match(/\b(\d{6})\b/)?.[1] ?? ''
+      return code
+    })
+    .not.toBe('')
+  return code
+}
 
 async function login(page: Page, email: string) {
   await page.goto('/')
   await page.getByLabel('Email').fill(email)
+  const before = mailCount()
+  await page.getByRole('button', { name: '寄送登入碼' }).click()
+  await expect(page.getByRole('heading', { name: '輸入登入碼' })).toBeVisible()
+  await page.getByLabel('6 位數登入碼').fill(await readNewCode(email, before))
   await page.getByRole('button', { name: '登入' }).click()
   await expect(page.getByRole('heading', { name: '招募事件' })).toBeVisible()
 }
@@ -91,6 +116,7 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   // 7. Outbox
   await page.getByRole('link', { name: '寄信紀錄' }).click()
   await expect(page.getByText('寄給 tzuching@example.com')).toBeVisible()
+  await expect(page.getByText('僅記錄（未設定寄信服務）').first()).toBeVisible()
   await pause(page)
 
   // 8. Admin: add a new interviewer as scorer

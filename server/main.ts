@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server'
 import { createApp } from './app.ts'
 import { openDb } from './db.ts'
+import { mailerFromEnv } from './mailer.ts'
 import { createRepo } from './repo.ts'
 
 const DB_PATH = process.env.DB_PATH ?? 'data.db'
@@ -12,10 +13,12 @@ if (bootstrapAdmin && !repo.findUserByEmail(bootstrapAdmin)) {
   repo.createUser({ email: bootstrapAdmin, name: 'Admin', isAdmin: true })
 }
 
-// Fail closed: passwordless login only when explicitly requested, never in production, and only on loopback.
-const devLogin = process.env.AUTH_MODE === 'dev' && process.env.NODE_ENV !== 'production'
-if (devLogin) process.stdout.write('WARNING: passwordless email login enabled (AUTH_MODE=dev), listening on 127.0.0.1 only.\n')
+const mailer = mailerFromEnv(process.env)
+if (!mailer.delivers) {
+  // Without a mail service, login codes only exist in the local console / MAIL_FILE: keep the server on loopback.
+  process.stdout.write('No SMTP_URL configured: emails are logged locally only; listening on 127.0.0.1.\n')
+}
 
-serve({ fetch: createApp(repo, { devLogin }).fetch, port: PORT, hostname: devLogin ? '127.0.0.1' : undefined }, (info) => {
+serve({ fetch: createApp(repo, { mailer }).fetch, port: PORT, hostname: mailer.delivers ? undefined : '127.0.0.1' }, (info) => {
   process.stdout.write(`API listening on http://localhost:${info.port} (db: ${DB_PATH})\n`)
 })

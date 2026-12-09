@@ -17,7 +17,8 @@ export function MoveActions({ candidate, event, targets, onMoved }: Props) {
     setBusy(true)
     try {
       const { emails } = await api.move(candidate.id, to, candidate.stageId)
-      setMsg(emails.length ? `已寄出 ${emails.length} 封信` : null)
+      const failed = emails.filter((m) => m.status === 'failed').length
+      setMsg(emails.length ? `已寄出 ${emails.length - failed} 封信${failed ? `，${failed} 封寄送失敗（見寄信紀錄）` : ''}` : null)
       await onMoved()
     } catch (err) {
       setMsg(err instanceof Error ? err.message : '移動失敗')

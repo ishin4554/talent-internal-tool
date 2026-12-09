@@ -33,7 +33,8 @@ export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd
 
 export const api = {
   me: () => request<{ user: User; roles: Record<string, EventRole | null> }>('/me'),
-  login: (email: string) => request<User>('/auth/login', { method: 'POST', body: { email } }),
+  requestCode: (email: string) => request<{ message: string }>('/auth/request-code', { method: 'POST', body: { email } }),
+  verify: (email: string, code: string) => request<User>('/auth/verify', { method: 'POST', body: { email, code } }),
   logout: () => request<null>('/auth/logout', { method: 'POST' }),
 
   events: () => request<EventWithRole[]>('/events'),

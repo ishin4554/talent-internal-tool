@@ -6,6 +6,14 @@ import type { Db } from './db.ts'
 type Row = Record<string, unknown>
 const parse = <T>(row: Row | undefined): T | null => (row ? (JSON.parse(String(row.data)) as T) : null)
 const toUser = (r: Row): User => ({ id: String(r.id), email: String(r.email), name: String(r.name), isAdmin: r.is_admin === 1 })
+export interface LoginCode {
+  email: string
+  codeHash: string
+  createdAt: string
+  expiresAt: string
+  attempts: number
+}
+
 export const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000
 
 const toPerm = (r: Row): EventPermission => ({ userId: String(r.user_id), eventId: String(r.event_id), role: r.role as EventRole })
@@ -63,6 +71,23 @@ export function createRepo(db: Db, now: () => string = () => new Date().toISOStr
       return r ? toUser(r) : null
     },
     deleteSession: (token: string) => void db.prepare('DELETE FROM sessions WHERE token = ?').run(token),
+
+    // login codes (one active code per email; a new code replaces the old one)
+    findLoginCode(email: string): LoginCode | null {
+      const r = db.prepare('SELECT * FROM login_codes WHERE email = ?').get(email)
+      return r
+        ? { email: String(r.email), codeHash: String(r.code_hash), createdAt: String(r.created_at), expiresAt: String(r.expires_at), attempts: Number(r.attempts) }
+        : null
+    },
+    saveLoginCode(c: LoginCode) {
+      db.prepare(
+        `INSERT INTO login_codes (email, code_hash, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, created_at = excluded.created_at,
+         expires_at = excluded.expires_at, attempts = excluded.attempts`,
+      ).run(c.email, c.codeHash, c.createdAt, c.expiresAt, c.attempts)
+    },
+    bumpLoginAttempts: (email: string) => void db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE email = ?').run(email),
+    deleteLoginCode: (email: string) => void db.prepare('DELETE FROM login_codes WHERE email = ?').run(email),
 
     // permissions
     listPermissions: (): EventPermission[] => db.prepare('SELECT * FROM permissions').all().map(toPerm),
@@ -127,11 +152,15 @@ export function createRepo(db: Db, now: () => string = () => new Date().toISOStr
     },
 
     // outbox
-    insertEmail(e: Omit<OutboxEmail, 'id' | 'createdAt'>): OutboxEmail {
-      const mail: OutboxEmail = { ...e, id: randomUUID(), createdAt: now() }
+    insertEmail(e: Omit<OutboxEmail, 'id' | 'createdAt' | 'status'>): OutboxEmail {
+      const mail: OutboxEmail = { ...e, id: randomUUID(), createdAt: now(), status: 'pending' }
       db.prepare('INSERT INTO outbox (id, event_id, candidate_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(
         mail.id, mail.eventId, mail.candidateId, JSON.stringify(mail), mail.createdAt,
       )
+      return mail
+    },
+    saveEmail(mail: OutboxEmail): OutboxEmail {
+      db.prepare('UPDATE outbox SET data = ? WHERE id = ?').run(JSON.stringify(mail), mail.id)
       return mail
     },
     outboxForEvent: (eventId: string): OutboxEmail[] =>

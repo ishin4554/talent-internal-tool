@@ -23,7 +23,9 @@ export function PipelineBoard({ event, candidates, canOperate, onSelect, reload 
     try {
       const { emails } = await api.move(cand.id, stageId, cand.stageId)
       const to = event.stages.find((s) => s.id === stageId)?.name
-      setMessage({ kind: 'ok', text: `${cand.name} 已移到「${to}」${emails.length ? `，寄出 ${emails.length} 封信` : ''}` })
+      const failed = emails.filter((m) => m.status === 'failed').length
+      const mailNote = emails.length ? `，寄出 ${emails.length - failed} 封信${failed ? `，${failed} 封寄送失敗` : ''}` : ''
+      setMessage({ kind: failed ? 'error' : 'ok', text: `${cand.name} 已移到「${to}」${mailNote}` })
       await reload()
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : '移動失敗' })

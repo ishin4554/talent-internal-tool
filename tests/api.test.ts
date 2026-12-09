@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../server/app.ts'
 import { openDb } from '../server/db.ts'
+import { createMemoryMailer, type MemoryMailer } from '../server/mailer.ts'
 import { createRepo } from '../server/repo.ts'
 import { makeEvent } from './fixtures.ts'
 
 type App = ReturnType<typeof createApp>
 let app: App
 let repo: ReturnType<typeof createRepo>
+let mailer: MemoryMailer
 
 async function call(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
   const res = await app.request(path, {
@@ -19,10 +21,12 @@ async function call(path: string, init: { method?: string; body?: unknown; cooki
 }
 
 async function login(email: string) {
-  const res = await app.request('/api/auth/login', {
+  expect((await call('/api/auth/request-code', { method: 'POST', body: { email } })).status).toBe(200)
+  const code = mailer.lastCodeFor(email)
+  const res = await app.request('/api/auth/verify', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, code }),
   })
   expect(res.status).toBe(200)
   return (res.headers.get('set-cookie') ?? '').split(';')[0]
@@ -34,7 +38,8 @@ beforeEach(() => {
   const db = openDb(':memory:')
   repo = createRepo(db)
   repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
-  app = createApp(repo, { devLogin: true })
+  mailer = createMemoryMailer()
+  app = createApp(repo, { mailer })
 })
 
 async function setup() {
@@ -62,9 +67,7 @@ async function setup() {
 }
 
 describe('auth', () => {
-  it('rejects unknown emails and unauthenticated access', async () => {
-    const r = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'nobody@example.com' }), headers: { 'content-type': 'application/json' } })
-    expect(r.status).toBe(401)
+  it('rejects unauthenticated access', async () => {
     expect((await call('/api/events')).status).toBe(401)
   })
 })
@@ -188,17 +191,17 @@ describe('security hardening', () => {
     let t = Date.parse('2026-12-01T00:00:00Z')
     repo = createRepo(openDb(':memory:'), () => new Date(t).toISOString())
     repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
-    app = createApp(repo, { devLogin: true })
+    app = createApp(repo, { mailer })
     const ck = await login('admin@m.org')
     expect((await call('/api/me', { cookie: ck })).status).toBe(200)
     t += 15 * 24 * 3600 * 1000
     expect((await call('/api/me', { cookie: ck })).status).toBe(401)
   })
 
-  it('dev login is off unless explicitly enabled', async () => {
-    app = createApp(repo)
-    const r = await app.request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: 'admin@m.org' }), headers: { 'content-type': 'application/json' } })
-    expect(r.status).toBe(403)
+  it('the old passwordless login endpoint is gone', async () => {
+    const res = await app.request('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'admin@m.org' }) })
+    expect(res.status).not.toBe(200)
+    expect(res.headers.get('set-cookie')).toBeNull()
   })
 })
 
