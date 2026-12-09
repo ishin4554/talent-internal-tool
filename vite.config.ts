@@ -7,6 +7,6 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: Number(process.env.WEB_PORT ?? 5173),
-    proxy: { '/api': `http://localhost:${API_PORT}` },
+    proxy: { '/api': `http://127.0.0.1:${API_PORT}` },
   },
 })
