@@ -6,15 +6,15 @@ import { applySchema } from '../schemas.ts'
 
 /** Unauthenticated endpoints used by applicants. Only `open` events are exposed. */
 export const publicRoutes = router()
-  .get('/events/:id', (c) => {
-    const event = c.get('repo').findEvent(c.req.param('id'))
+  .get('/events/:id', async (c) => {
+    const event = await c.get('repo').findEvent(c.req.param('id'))
     if (!event || event.status !== 'open') return fail(c, 404, '此招募目前未開放報名')
     const { id, title, targetRole, jd, headcount, formFields } = event
     return ok(c, { id, title, targetRole, jd, headcount, formFields })
   })
   .post('/events/:id/apply', async (c) => {
     const repo = c.get('repo')
-    const event = repo.findEvent(c.req.param('id'))
+    const event = await repo.findEvent(c.req.param('id'))
     if (!event || event.status !== 'open') return fail(c, 404, '此招募目前未開放報名')
     const { answers: raw } = await body(c, applySchema)
     const result = validateSubmission(event.formFields, raw)
@@ -22,7 +22,7 @@ export const publicRoutes = router()
     const email = String(result.answers.email)
     // Same response for duplicates so the form cannot probe who applied; flag instead of dropping,
     // so someone squatting a victim's email cannot silently block the real applicant.
-    const duplicate = repo.listCandidates(event.id).some((x) => x.email === email)
+    const duplicate = (await repo.listCandidates(event.id)).some((x) => x.email === email)
     const firstStage = event.stages[0]
     const now = repo.now()
     const candidate: Candidate = {
@@ -36,6 +36,6 @@ export const publicRoutes = router()
       createdAt: now,
       ...(duplicate ? { duplicate: true } : {}),
     }
-    repo.insertCandidate(candidate)
+    await repo.insertCandidate(candidate)
     return ok(c, null, 201)
   })

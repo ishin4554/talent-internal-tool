@@ -166,3 +166,16 @@ test('沒有權限的成員看不到招募事件', async ({ page }) => {
   await login(page, 'nobody@mentorship.org')
   await expect(page.getByText('你目前沒有任何招募事件的權限')).toBeVisible()
 })
+
+test('ADMIN_EMAIL 啟動時建立的管理員可以登入並管理權限', async ({ page }) => {
+  await login(page, 'minw.contacts@gmail.com')
+  await expect(page.getByRole('button', { name: '新增招募事件' })).toBeVisible()
+  await pause(page)
+  await page.getByRole('link', { name: '權限管理' }).click()
+  const self = page.getByLabel('Admin 是管理員')
+  await expect(self).toBeChecked()
+  // the UI never lets an admin demote themself
+  await expect(self).toBeDisabled()
+  await expect(page.getByText('minw.contacts@gmail.com')).toBeVisible()
+  await pause(page, 1200)
+})
