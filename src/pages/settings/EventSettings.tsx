@@ -5,8 +5,7 @@ import { api, ApiError, type CandidateRow, type EventWithRole } from '../../api.
 import { useSession } from '../../auth.tsx'
 import { BasicInfo } from './BasicInfo.tsx'
 import { FormBuilder } from './FormBuilder.tsx'
-import { StagesEditor } from './StagesEditor.tsx'
-import { TransitionsEditor } from './TransitionsEditor.tsx'
+import { WorkflowEditor } from './workflow/WorkflowEditor.tsx'
 
 interface Props {
   event: EventWithRole
@@ -30,7 +29,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
     setDraft((d) => ({ ...d, ...next }))
     setSaved(false)
   }
-  const occupied = new Set(candidates.map((c) => c.stageId))
+  const counts = candidates.reduce((m, c) => new Map(m).set(c.stageId, (m.get(c.stageId) ?? 0) + 1), new Map<string, number>())
 
   async function save() {
     const problems = validateEventConfig(draft)
@@ -49,8 +48,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
   return (
     <div className="settings">
       <BasicInfo draft={draft} patch={patch} />
-      <StagesEditor draft={draft} patch={patch} occupied={occupied} />
-      <TransitionsEditor draft={draft} patch={patch} />
+      <WorkflowEditor draft={draft} patch={patch} counts={counts} />
       <FormBuilder draft={draft} patch={patch} />
       <div className="save-bar">
         {errors.length > 0 && (
