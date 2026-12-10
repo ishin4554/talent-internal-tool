@@ -15,7 +15,7 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 ```
 
 本機預設用 SQLite（`DB_PATH`）；`DATA_STORE=firestore` 改用 Firestore（有 `FIRESTORE_EMULATOR_HOST` 就連 emulator）。
-`ADMIN_EMAIL=you@x.org` 啟動時會建立第一位管理員（已存在就不動）。
+`ADMIN_EMAIL=you@x.org` 啟動時建立第一位管理員：每個資料庫只做一次，之後刪掉或降權都不會被重建（已存在的帳號不動）。
 
 ## 架構
 
@@ -49,7 +49,7 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 
 | 環境變數（Vercel） | 說明 |
 |---|---|
-| `ADMIN_EMAIL` | 第一位管理員；冷啟動時若不存在就建立 |
+| `ADMIN_EMAIL` | 第一位管理員；每個資料庫只建立一次（Firestore `meta/bootstrap` 記錄），之後刪掉不會被冷啟動重建 |
 | `SMTP_URL` / `MAIL_FROM` | 必填，正式環境不允許「只印在 log」 |
 | `OTP_SECRET` | 必填、至少 32 字元（`openssl rand -hex 32`）；多個 instance 要共用同一把 |
 | `GCP_SERVICE_ACCOUNT_JSON` | service account 金鑰 JSON（或其 base64） |

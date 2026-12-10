@@ -64,6 +64,16 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       db.prepare('UPDATE users SET name = ?, is_admin = ? WHERE id = ?').run(next.name, next.isAdmin ? 1 : 0, id)
       return next
     },
+    async bootstrapAdmin(email) {
+      const lower = email.toLowerCase()
+      return tx(() => {
+        if (db.prepare("SELECT 1 FROM meta WHERE key = 'bootstrap'").get()) return false
+        db.prepare("INSERT INTO meta (key, value) VALUES ('bootstrap', ?)").run(JSON.stringify({ email: lower, at: now() }))
+        if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(lower)) return false
+        db.prepare('INSERT INTO users (id, email, name, is_admin) VALUES (?, ?, ?, 1)').run(randomUUID(), lower, 'Admin')
+        return true
+      })
+    },
     deleteUser: async (id) => void db.prepare('DELETE FROM users WHERE id = ?').run(id),
     async createSession(userId) {
       const token = randomUUID()
@@ -93,8 +103,9 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
         'INSERT INTO login_codes (challenge_hash, email, code_hash, created_at, expires_at, attempts) VALUES (?, ?, ?, ?, ?, ?)',
       ).run(c.challengeHash, c.email, c.codeHash, c.createdAt, c.expiresAt, c.attempts)
     },
-    bumpLoginAttempts: async (challengeHash) =>
-      void db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE challenge_hash = ?').run(challengeHash),
+    reserveLoginAttempt: async (challengeHash, maxAttempts) =>
+      db.prepare('UPDATE login_codes SET attempts = attempts + 1 WHERE challenge_hash = ? AND attempts < ?').run(challengeHash, maxAttempts)
+        .changes === 1,
     deleteLoginCode: async (challengeHash) => void db.prepare('DELETE FROM login_codes WHERE challenge_hash = ?').run(challengeHash),
     deleteLoginCodesFor: async (email) => void db.prepare('DELETE FROM login_codes WHERE email = ?').run(email),
     async addLoginEvent(email, kind) {
@@ -104,9 +115,17 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
     },
     countLoginEvents: async (email, kind, sinceIso) =>
       Number(db.prepare('SELECT COUNT(*) AS n FROM login_events WHERE email = ? AND kind = ? AND at > ?').get(email, kind, sinceIso)?.n ?? 0),
-    async lastLoginEventAt(email, kind) {
-      const r = db.prepare('SELECT MAX(at) AS at FROM login_events WHERE email = ? AND kind = ?').get(email, kind)
-      return r?.at ? String(r.at) : null
+    async acquireIssueSlot(email, nowIso, resendMs, maxPerHour) {
+      const nowMs = Date.parse(nowIso)
+      return tx(() => {
+        const last = db.prepare("SELECT MAX(at) AS at FROM login_events WHERE email = ? AND kind = 'issue'").get(email)?.at
+        if (last && nowMs - Date.parse(String(last)) < resendMs) return false
+        const since = new Date(nowMs - 60 * 60 * 1000).toISOString()
+        const issued = Number(db.prepare("SELECT COUNT(*) AS n FROM login_events WHERE email = ? AND kind = 'issue' AND at > ?").get(email, since)?.n ?? 0)
+        if (issued >= maxPerHour) return false
+        db.prepare("INSERT INTO login_events (id, email, kind, at) VALUES (?, ?, 'issue', ?)").run(randomUUID(), email, nowIso)
+        return true
+      })
     },
     async purgeLoginData(nowIso, eventsBeforeIso) {
       db.prepare('DELETE FROM login_codes WHERE expires_at <= ?').run(nowIso)

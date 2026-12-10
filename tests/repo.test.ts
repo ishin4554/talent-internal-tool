@@ -65,13 +65,14 @@ describe(`repo contract (${STORE})`, () => {
     await repo.deleteSession(token)
   })
 
-  it('login codes: insert, bump attempts, delete per email', async () => {
+  it('login codes: insert, reserve attempts, delete per email', async () => {
     const repo = makeRepo(tick)
     const code = { challengeHash: 'h1', email: 'u@x.org', codeHash: 'c', createdAt: tick(), expiresAt: tick(), attempts: 0 }
     await repo.insertLoginCode(code)
     await repo.insertLoginCode({ ...code, challengeHash: 'h2' })
-    await repo.bumpLoginAttempts('h1')
-    await repo.bumpLoginAttempts('h1')
+    expect(await repo.reserveLoginAttempt('h1', 5)).toBe(true)
+    expect(await repo.reserveLoginAttempt('h1', 5)).toBe(true)
+    expect(await repo.reserveLoginAttempt('missing', 5)).toBe(false)
     expect(await repo.findLoginCode('h1')).toEqual({ ...code, attempts: 2 })
     await repo.deleteLoginCode('h1')
     expect(await repo.findLoginCode('h1')).toBeNull()
@@ -79,7 +80,50 @@ describe(`repo contract (${STORE})`, () => {
     expect(await repo.findLoginCode('h2')).toBeNull()
   })
 
-  it('login events: count since, last at, purge old ones', async () => {
+  it('concurrent guesses can never reserve more attempts than allowed', async () => {
+    const repo = makeRepo(tick)
+    await repo.insertLoginCode({ challengeHash: 'h', email: 'u@x.org', codeHash: 'c', createdAt: tick(), expiresAt: tick(), attempts: 0 })
+    const results = await Promise.all(Array.from({ length: 12 }, () => repo.reserveLoginAttempt('h', 5)))
+    expect(results.filter(Boolean)).toHaveLength(5)
+    expect((await repo.findLoginCode('h'))?.attempts).toBe(5)
+  })
+
+  it('issue slots: one per resend window, capped per hour, atomic under concurrency', async () => {
+    let t = Date.parse('2026-12-10T00:00:00Z')
+    const repo = makeRepo(() => new Date(t).toISOString())
+    const acquire = () => repo.acquireIssueSlot('u@x.org', new Date(t).toISOString(), 60_000, 3)
+    expect((await Promise.all(Array.from({ length: 8 }, acquire))).filter(Boolean)).toHaveLength(1)
+    t += 30_000
+    expect(await acquire()).toBe(false)
+    t += 31_000
+    expect(await acquire()).toBe(true)
+    t += 61_000
+    expect(await acquire()).toBe(true)
+    t += 61_000
+    expect(await acquire()).toBe(false) // 3 per hour
+    t += 3600_000
+    expect(await acquire()).toBe(true)
+    expect(await repo.acquireIssueSlot('other@x.org', new Date(t).toISOString(), 60_000, 3)).toBe(true)
+  })
+
+  it('bootstrapAdmin runs once per database: never recreates a deleted admin or re-promotes a demoted one', async () => {
+    const repo = makeRepo(tick)
+    expect(await repo.bootstrapAdmin('boss@x.org')).toBe(true)
+    const boss = (await repo.findUserByEmail('boss@x.org'))!
+    expect(boss.isAdmin).toBe(true)
+    await repo.deleteUser(boss.id)
+    expect(await repo.bootstrapAdmin('boss@x.org')).toBe(false)
+    expect(await repo.findUserByEmail('boss@x.org')).toBeNull()
+  })
+
+  it('bootstrapAdmin leaves an existing user as is', async () => {
+    const repo = makeRepo(tick)
+    await repo.createUser({ email: 'boss@x.org', name: 'Boss' })
+    await repo.bootstrapAdmin('boss@x.org')
+    expect((await repo.findUserByEmail('boss@x.org'))?.isAdmin).toBe(false)
+  })
+
+  it('login events: count since, purge old ones', async () => {
     let t = Date.parse('2026-12-10T00:00:00Z')
     const repo = makeRepo(() => new Date(t).toISOString())
     const iso = (ms: number) => new Date(ms).toISOString()
@@ -92,8 +136,6 @@ describe(`repo contract (${STORE})`, () => {
     await repo.addLoginEvent('other@x.org', 'issue')
     expect(await repo.countLoginEvents('u@x.org', 'issue', iso(start))).toBe(2)
     expect(await repo.countLoginEvents('u@x.org', 'issue', iso(start - 1))).toBe(3)
-    expect(await repo.lastLoginEventAt('u@x.org', 'issue')).toBe(iso(start + 120_000))
-    expect(await repo.lastLoginEventAt('nobody@x.org', 'issue')).toBeNull()
     await repo.purgeLoginData(iso(t), iso(start + 60_000))
     expect(await repo.countLoginEvents('u@x.org', 'issue', iso(0))).toBe(1)
   })

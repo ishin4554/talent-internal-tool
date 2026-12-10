@@ -53,6 +53,14 @@ describe('ensureAdmin', () => {
     expect(users[0]).toMatchObject({ email: 'minw.contacts@gmail.com', isAdmin: true })
   })
 
+  it('does not resurrect the admin after it was deleted (cold starts keep happening)', async () => {
+    const repo = makeRepo()
+    await ensureAdmin(repo, 'minw.contacts@gmail.com')
+    await repo.deleteUser((await repo.findUserByEmail('minw.contacts@gmail.com'))!.id)
+    await ensureAdmin(repo, 'minw.contacts@gmail.com')
+    expect(await repo.findUserByEmail('minw.contacts@gmail.com')).toBeNull()
+  })
+
   it('does not re-promote an existing user that was demoted', async () => {
     const repo = makeRepo()
     const u = await repo.createUser({ email: 'minw.contacts@gmail.com', name: 'Min' })

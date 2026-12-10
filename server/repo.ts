@@ -36,6 +36,11 @@ export interface Repo {
   /** Throws EmailTakenError when the (lower-cased) email already exists. */
   createUser(input: NewUser): Promise<User>
   updateUser(id: string, patch: { name?: string; isAdmin?: boolean }): Promise<User | null>
+  /**
+   * One-time per database: create `email` as admin unless it exists. Later calls do nothing, so a deleted
+   * or demoted bootstrap admin is not resurrected by the next (cold) start. Returns true if it created the admin.
+   */
+  bootstrapAdmin(email: string): Promise<boolean>
   /** Also removes the user's sessions and permissions. */
   deleteUser(id: string): Promise<void>
   createSession(userId: string): Promise<string>
@@ -45,12 +50,14 @@ export interface Repo {
   // login codes: one row per requesting browser (challenge), so another browser cannot burn your code
   findLoginCode(challengeHash: string): Promise<LoginCode | null>
   insertLoginCode(c: LoginCode): Promise<void>
-  bumpLoginAttempts(challengeHash: string): Promise<void>
+  /** Atomically take one guess on a code; false once `maxAttempts` were taken (or the code is gone). */
+  reserveLoginAttempt(challengeHash: string, maxAttempts: number): Promise<boolean>
   deleteLoginCode(challengeHash: string): Promise<void>
   deleteLoginCodesFor(email: string): Promise<void>
   addLoginEvent(email: string, kind: 'issue' | 'fail'): Promise<string>
   countLoginEvents(email: string, kind: 'issue' | 'fail', sinceIso: string): Promise<number>
-  lastLoginEventAt(email: string, kind: 'issue' | 'fail'): Promise<string | null>
+  /** Atomically check the resend interval and hourly cap for an email and record the issue; false = throttled. */
+  acquireIssueSlot(email: string, nowIso: string, resendMs: number, maxPerHour: number): Promise<boolean>
   purgeLoginData(nowIso: string, eventsBeforeIso: string): Promise<void>
 
   // permissions

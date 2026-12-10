@@ -11,7 +11,6 @@ export interface FirestoreRepoOptions extends RepoOptions {
 }
 
 const ALREADY_EXISTS = 6
-const NOT_FOUND = 5
 const PURGE_BATCH = 300
 const grpcCode = (err: unknown) => (err as { code?: unknown } | null)?.code
 
@@ -41,6 +40,8 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   const candidates = col('candidates')
   const scores = col('scores')
   const outbox = col('outbox')
+  const meta = col('meta')
+  const loginThrottle = col('loginThrottle')
   const ref = (c: CollectionReference, id: string) => (isValidDocId(id) ? c.doc(id) : null)
 
   async function deleteAll(query: Query, limit?: number) {
@@ -89,6 +90,19 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       }
       return user
     },
+    bootstrapAdmin: (email) =>
+      fs.runTransaction(async (t) => {
+        const lower = email.toLowerCase()
+        const marker = meta.doc('bootstrap')
+        const r = ref(users, lower)
+        if (!r) throw new Error('Email cannot be used as a document id')
+        const [markerSnap, userSnap] = await Promise.all([t.get(marker), t.get(r)])
+        if (markerSnap.exists) return false
+        t.create(marker, { email: lower, at: now() })
+        if (userSnap.exists) return false
+        t.create(r, { id: randomUUID(), email: lower, name: 'Admin', isAdmin: true } satisfies User)
+        return true
+      }),
     async updateUser(id, patch) {
       const d = await userDocById(id)
       if (!d) return null
@@ -136,12 +150,15 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
     async insertLoginCode({ challengeHash, ...rest }: LoginCode) {
       await loginCodes.doc(challengeHash).create(rest)
     },
-    async bumpLoginAttempts(challengeHash) {
-      try {
-        await ref(loginCodes, challengeHash)?.update({ attempts: FieldValue.increment(1) })
-      } catch (err) {
-        if (grpcCode(err) !== NOT_FOUND) throw err
-      }
+    async reserveLoginAttempt(challengeHash, maxAttempts) {
+      const r = ref(loginCodes, challengeHash)
+      if (!r) return false
+      return fs.runTransaction(async (t) => {
+        const snap = await t.get(r)
+        if (!snap.exists || snap.data()!.attempts >= maxAttempts) return false
+        t.update(r, { attempts: FieldValue.increment(1) })
+        return true
+      })
     },
     deleteLoginCode: async (challengeHash) => void (await ref(loginCodes, challengeHash)?.delete()),
     deleteLoginCodesFor: (email) => deleteAll(loginCodes.where('email', '==', email)),
@@ -150,12 +167,22 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       return r.id
     },
     async countLoginEvents(email, kind, sinceIso) {
+      // Needs the (email, kind, at ASC) composite index in firestore.indexes.json.
       const q = loginEvents.where('email', '==', email).where('kind', '==', kind).where('at', '>', sinceIso)
       return (await q.count().get()).data().count
     },
-    async lastLoginEventAt(email, kind) {
-      const snap = await loginEvents.where('email', '==', email).where('kind', '==', kind).orderBy('at', 'desc').limit(1).get()
-      return snap.empty ? null : String(snap.docs[0].data().at)
+    async acquireIssueSlot(email, nowIso, resendMs, maxPerHour) {
+      const r = ref(loginThrottle, email)
+      if (!r) return false
+      const nowMs = Date.parse(nowIso)
+      return fs.runTransaction(async (t) => {
+        // One small doc per email: the last hour of issue times, read and extended in one transaction.
+        const issued = ((await t.get(r)).data()?.issued ?? []).filter((at: string) => nowMs - Date.parse(at) < 60 * 60 * 1000)
+        const last = issued.at(-1)
+        if ((last && nowMs - Date.parse(last) < resendMs) || issued.length >= maxPerHour) return false
+        t.set(r, { issued: [...issued, nowIso] })
+        return true
+      })
     },
     async purgeLoginData(nowIso, eventsBeforeIso) {
       // Bounded per call: purging runs on every code request, so it amortises instead of stalling one request.

@@ -1,11 +1,9 @@
-import { EmailTakenError, type Repo } from './repo.ts'
+import type { Repo } from './repo.ts'
 
-/** Create the first admin if the email is not registered yet. Idempotent and safe when cold starts race. */
+/**
+ * Create the first admin from ADMIN_EMAIL, once per database. Safe when cold starts race, and it never
+ * recreates or re-promotes that account later (an admin deleting it must stick).
+ */
 export async function ensureAdmin(repo: Repo, email: string): Promise<void> {
-  if (await repo.findUserByEmail(email)) return
-  try {
-    await repo.createUser({ email, name: 'Admin', isAdmin: true })
-  } catch (err) {
-    if (!(err instanceof EmailTakenError)) throw err
-  }
+  await repo.bootstrapAdmin(email)
 }

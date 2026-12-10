@@ -145,5 +145,27 @@ describe('email OTP login', () => {
     expect(again.cookie).toBe('')
     expect(sent).toEqual([])
   })
-})
 
+  it('parallel guesses from one browser are bounded by the per-code attempt limit', async () => {
+    const { cookie } = await requestCode('admin@m.org')
+    const code = mailer.lastCodeFor('admin@m.org')
+    const wrong = code === '000000' ? '111111' : '000000'
+    await Promise.all(Array.from({ length: 15 }, () => verify('admin@m.org', wrong, cookie)))
+    expect(await repo.countLoginEvents('admin@m.org', 'fail', new Date(0).toISOString())).toBe(5)
+    expect((await verify('admin@m.org', code, cookie)).status).toBe(401)
+  })
+
+  it('parallel code requests issue a single code', async () => {
+    await Promise.all(Array.from({ length: 8 }, () => post('/api/auth/request-code', { email: 'admin@m.org' })))
+    await bg.flush()
+    expect(mailer.sent).toHaveLength(1)
+  })
+
+  it('a wrong guess costs the same work for unregistered emails (no timing oracle), and never logs them in', async () => {
+    const { cookie } = await requestCode('nobody@example.com')
+    expect(cookie).toMatch(/^otp_challenge=/)
+    for (const guess of ['000000', '123456']) expect((await verify('nobody@example.com', guess, cookie)).status).toBe(401)
+    expect(await repo.countLoginEvents('nobody@example.com', 'fail', new Date(0).toISOString())).toBe(2)
+    expect(mailer.sent).toEqual([])
+  })
+})
