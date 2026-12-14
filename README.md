@@ -50,7 +50,8 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 | 環境變數（Vercel） | 說明 |
 |---|---|
 | `ADMIN_EMAIL` | 第一位管理員；每個資料庫只建立一次（Firestore `meta/bootstrap` 記錄），之後刪掉不會被冷啟動重建 |
-| `SMTP_URL` / `MAIL_FROM` | 必填，正式環境不允許「只印在 log」 |
+| `SMTP_URL` / `MAIL_FROM` | 必填，正式環境不允許「只印在 log」；只有設了下面的固定測試登入時可以先不設（此時所有寄信都會失敗並記成 failed） |
+| `FIXED_LOGIN_EMAIL` / `FIXED_LOGIN_CODE` | 選填、要一起設。還沒接寄信服務時的測試登入：只有這個 Email 申請登入碼時會拿到這組 6 位數固定碼（不寄信），其他帳號照常；仍受每組碼 5 次、每小時上限等限制。接好 SMTP 後應移除 |
 | `OTP_SECRET` | 必填、至少 32 字元（`openssl rand -hex 32`）；多個 instance 要共用同一把 |
 | `GCP_SERVICE_ACCOUNT_JSON` | service account 金鑰 JSON（或其 base64） |
 | `FIRESTORE_DATABASE_ID` | 選填，預設 `(default)` |

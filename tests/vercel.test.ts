@@ -28,6 +28,29 @@ describe('productionEnv', () => {
   it('rejects a short OTP secret', () => {
     expect(() => productionEnv({ ...FULL_ENV, OTP_SECRET: 'short' })).toThrow(/OTP_SECRET/)
   })
+
+  describe('fixed test login (no SMTP yet)', () => {
+    const { SMTP_URL: _s, MAIL_FROM: _m, ...NO_SMTP } = FULL_ENV
+
+    it('lets FIXED_LOGIN_EMAIL + FIXED_LOGIN_CODE stand in for SMTP', () => {
+      const env = productionEnv({ ...NO_SMTP, FIXED_LOGIN_EMAIL: ' Minw.Contacts@gmail.com ', FIXED_LOGIN_CODE: '246810' })
+      expect(env.fixedLogin).toEqual({ email: 'minw.contacts@gmail.com', code: '246810' })
+      expect(env.smtpUrl).toBeUndefined()
+    })
+
+    it('still requires SMTP when there is no fixed login', () => {
+      expect(() => productionEnv(NO_SMTP)).toThrow(/SMTP_URL.*MAIL_FROM/)
+    })
+
+    it('requires both halves of the pair', () => {
+      expect(() => productionEnv({ ...FULL_ENV, FIXED_LOGIN_EMAIL: 'a@b.org' })).toThrow(/FIXED_LOGIN_CODE/)
+      expect(() => productionEnv({ ...FULL_ENV, FIXED_LOGIN_CODE: '123456' })).toThrow(/FIXED_LOGIN_EMAIL/)
+    })
+
+    it('rejects a code the login form could never submit', () => {
+      expect(() => productionEnv({ ...FULL_ENV, FIXED_LOGIN_EMAIL: 'a@b.org', FIXED_LOGIN_CODE: '12345' })).toThrow(/6 digits/)
+    })
+  })
 })
 
 describe('parseServiceAccount', () => {
@@ -70,18 +93,53 @@ describe('ensureAdmin', () => {
 })
 
 describe('createVercelApp', () => {
-  function build() {
+  function build(fixedLogin?: { email: string; code: string }) {
     const repo = makeRepo()
     const mailer = createMemoryMailer()
     const pending: Promise<unknown>[] = []
-    const app = createVercelApp({ repo, mailer, adminEmail: 'minw.contacts@gmail.com', waitUntil: (p) => void pending.push(p) })
+    const app = createVercelApp({ repo, mailer, adminEmail: 'minw.contacts@gmail.com', fixedLogin, waitUntil: (p) => void pending.push(p) })
     const flush = () => Promise.all(pending.splice(0))
     const requestCode = (email: string, ip: string) =>
       app.request('/api/auth/request-code', {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-real-ip': ip }, body: JSON.stringify({ email }),
       })
-    return { repo, mailer, app, flush, requestCode }
+    // request-code then verify from the same browser (challenge cookie)
+    const login = async (email: string, codes: string[]) => {
+      const res = await requestCode(email, '3.3.3.3')
+      await flush()
+      const cookie = (res.headers.get('set-cookie') ?? '').split(';')[0]
+      const statuses: number[] = []
+      for (const code of codes) {
+        const r = await app.request('/api/auth/verify', {
+          method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ email, code }),
+        })
+        statuses.push(r.status)
+      }
+      return statuses
+    }
+    return { repo, mailer, app, flush, requestCode, login }
   }
+
+  describe('fixed test login', () => {
+    const FIXED = { email: 'minw.contacts@gmail.com', code: '246810' }
+
+    it('logs the fixed email in with the fixed code, without sending mail', async () => {
+      const { login, mailer } = build(FIXED)
+      expect(await login(FIXED.email, ['246810'])).toEqual([200])
+      expect(mailer.sent).toHaveLength(0)
+    })
+
+    it('does not accept the fixed code for any other account', async () => {
+      const { login, repo } = build(FIXED)
+      await repo.createUser({ email: 'other@x.org', name: 'Other' })
+      expect(await login('other@x.org', ['246810'])).toEqual([401])
+    })
+
+    it('keeps the per-code guess limit, so the fixed code cannot be brute forced', async () => {
+      const { login } = build(FIXED)
+      expect(await login(FIXED.email, ['000000', '000001', '000002', '000003', '000004', '246810'])).toEqual([401, 401, 401, 401, 401, 401])
+    })
+  })
 
   it('bootstraps the admin and hands the login mail to waitUntil so it survives the response', async () => {
     const { mailer, flush, requestCode, repo } = build()
