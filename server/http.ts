@@ -4,9 +4,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { z } from 'zod'
 import type { User } from '../shared/types.ts'
 import type { Mailer } from './mailer.ts'
+import type { FixedLogin } from './otp.ts'
 import type { Repo } from './repo.ts'
 
-export type Env = { Variables: { user: User; repo: Repo; mailer: Mailer } }
+/** Runs work that must outlive the response (Vercel: waitUntil). Errors are already logged by the caller. */
+export type Background = (work: Promise<unknown>) => void
+export type Env = { Variables: { user: User; repo: Repo; mailer: Mailer; background: Background; fixedLogin?: FixedLogin } }
 export const router = () => new Hono<Env>()
 
 export const ok = <T>(c: Context, data: T, status: ContentfulStatusCode = 200) => c.json({ success: true, data }, status)

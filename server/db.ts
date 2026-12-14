@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS scores (
   stage_id TEXT NOT NULL, user_id TEXT NOT NULL, data TEXT NOT NULL,
   UNIQUE (candidate_id, stage_id, user_id)
 );
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outbox (
   id TEXT PRIMARY KEY, event_id TEXT NOT NULL, candidate_id TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL
 );

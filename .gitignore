@@ -9,3 +9,10 @@ demo.db
 data.db
 e2e-mail.jsonl
 demo-mail.jsonl
+
+# firebase emulator
+firebase-debug.log
+firestore-debug.log
+.firebase
+.vercel
+*.tsbuildinfo

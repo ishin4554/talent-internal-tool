@@ -1,27 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import { createApp } from '../server/app.ts'
-import { openDb } from '../server/db.ts'
 import { createMemoryMailer, type Mailer } from '../server/mailer.ts'
-import { createRepo } from '../server/repo.ts'
 import { makeEvent } from './fixtures.ts'
+import { makeRepo } from './store.ts'
 
 async function scenario(mailer: Mailer) {
-  const repo = createRepo(openDb(':memory:'))
-  const admin = repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
+  const repo = makeRepo()
+  const admin = await repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
   const { id: _i, createdAt: _c, ...input } = makeEvent()
-  const event = repo.createEvent(input)
+  const event = await repo.createEvent(input)
   const app = createApp(repo, { mailer })
   await app.request(`/api/public/events/${event.id}/apply`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ answers: { name: '王小明', email: 'ming@x.com', track: 'PM', agree: true } }),
   })
-  const token = repo.createSession(admin.id)
-  const [cand] = repo.listCandidates(event.id)
+  const token = await repo.createSession(admin.id)
+  const [cand] = await repo.listCandidates(event.id)
   const res = await app.request(`/api/candidates/${cand.id}/move`, {
     method: 'POST', headers: { 'content-type': 'application/json', cookie: `sid=${token}` },
     body: JSON.stringify({ toStageId: 's-interview' }),
   })
-  return { res, outbox: repo.outboxForEvent(event.id) }
+  return { res, outbox: await repo.outboxForEvent(event.id) }
 }
 
 describe('transition email delivery', () => {

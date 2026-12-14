@@ -1,4 +1,4 @@
-import type { MiddlewareHandler } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
 import { fail } from './http.ts'
 
 interface Options {
@@ -36,12 +36,17 @@ export function createRateLimiter({ limit, windowMs, now = Date.now, maxKeys = 1
   }
 }
 
-export function rateLimit(opts: Options): MiddlewareHandler {
+export type ClientIp = (c: Context) => string | undefined
+
+/** Node server: only the socket peer is trusted; X-Forwarded-For is client-controlled unless a proxy is configured. */
+export const socketPeer: ClientIp = (c) => (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress
+
+/** In-memory, so per instance: on serverless this is a soft brake; the per-email caps in the DB are the real bound. */
+export function rateLimit(opts: Options & { clientIp?: ClientIp }): MiddlewareHandler {
   const limiter = createRateLimiter(opts)
+  const clientIp = opts.clientIp ?? socketPeer
   return async (c, next) => {
-    const env = c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined
-    // Only the socket peer is trusted; X-Forwarded-For is client-controlled unless a proxy is configured.
-    const key = env?.incoming?.socket?.remoteAddress ?? 'unknown'
+    const key = clientIp(c) ?? 'unknown'
     if (!limiter.hit(key)) return fail(c, 429, '操作太頻繁，請稍後再試')
     await next()
   }

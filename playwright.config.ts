@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test'
 
-// E2E runs against an isolated seeded DB on separate ports.
+// E2E runs against an isolated seeded store on separate ports: SQLite by default, or the Firestore emulator
+// (pnpm e2e:firestore, which sets FIRESTORE_EMULATOR_HOST; the seed skips if the emulator already has users).
+const store = process.env.E2E_STORE === 'firestore' ? 'DATA_STORE=firestore' : 'DB_PATH=e2e.db'
+
 export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
@@ -13,7 +16,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'rm -f e2e.db e2e-mail.jsonl && DB_PATH=e2e.db pnpm -s seed && OTP_RESEND_SECONDS=0 MAIL_FILE=e2e-mail.jsonl DB_PATH=e2e.db API_PORT=8797 pnpm -s start:api',
+      command: `rm -f e2e.db e2e-mail.jsonl && ${store} pnpm -s seed && OTP_RESEND_SECONDS=0 ADMIN_EMAIL=minw.contacts@gmail.com MAIL_FILE=e2e-mail.jsonl ${store} API_PORT=8797 pnpm -s start:api`,
       url: 'http://localhost:8797/api/me',
       reuseExistingServer: false,
     },

@@ -6,17 +6,16 @@ import { body, fail, ok, router } from '../http.ts'
 import { eventSchema } from '../schemas.ts'
 
 export const eventRoutes = router()
-  .get('/', (c) => {
+  .get('/', async (c) => {
     const user = c.get('user')
     const repo = c.get('repo')
-    const perms = repo.permissionsForUser(user.id)
-    const visible = repo
-      .listEvents()
-      .map((e) => {
-        const role = roleFor(user, e.id, perms)
-        return { ...redactFor(e, role), role, candidateCount: repo.listCandidates(e.id).length }
-      })
-      .filter((e) => e.role !== null)
+    const [perms, events] = await Promise.all([repo.permissionsForUser(user.id), repo.listEvents()])
+    const visible = await Promise.all(
+      events
+        .map((e) => ({ e, role: roleFor(user, e.id, perms) }))
+        .filter(({ role }) => role !== null)
+        .map(async ({ e, role }) => ({ ...redactFor(e, role), role, candidateCount: await repo.countCandidates(e.id) })),
+    )
     return ok(c, visible)
   })
   .post('/', async (c) => {
@@ -24,31 +23,31 @@ export const eventRoutes = router()
     const input = await body(c, eventSchema)
     const errors = validateEventConfig(input)
     if (errors.length > 0) return fail(c, 400, errors[0], errors)
-    return ok(c, c.get('repo').createEvent(input), 201)
+    return ok(c, await c.get('repo').createEvent(input), 201)
   })
-  .get('/:id', (c) => {
-    const event = eventFor(c, c.req.param('id'), 'view')
-    const role = roleFor(c.get('user'), event.id, c.get('repo').permissionsForUser(c.get('user').id))
+  .get('/:id', async (c) => {
+    const event = await eventFor(c, c.req.param('id'), 'view')
+    const role = roleFor(c.get('user'), event.id, await c.get('repo').permissionsForUser(c.get('user').id))
     return ok(c, { ...redactFor(event, role), role })
   })
   .put('/:id', async (c) => {
-    const current = eventFor(c, c.req.param('id'), 'operate')
+    const current = await eventFor(c, c.req.param('id'), 'operate')
     const input = await body(c, eventSchema)
     const errors = validateEventConfig(input)
     if (errors.length > 0) return fail(c, 400, errors[0], errors)
     const repo = c.get('repo')
     const stageIds = new Set(input.stages.map((s) => s.id))
-    if (repo.listCandidates(current.id).some((cand) => !stageIds.has(cand.stageId))) {
+    if ((await repo.listCandidates(current.id)).some((cand) => !stageIds.has(cand.stageId))) {
       return fail(c, 400, '仍有人選位於要刪除的狀態，請先移走人選')
     }
-    return ok(c, repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt }))
+    return ok(c, await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt }))
   })
-  .get('/:id/candidates', (c) => {
-    const event = eventFor(c, c.req.param('id'), 'view')
+  .get('/:id/candidates', async (c) => {
+    const event = await eventFor(c, c.req.param('id'), 'view')
     const repo = c.get('repo')
-    const scores = repo.scoresForEvent(event.id)
+    const [scores, candidates] = await Promise.all([repo.scoresForEvent(event.id), repo.listCandidates(event.id)])
     const userId = c.get('user').id
-    const list = repo.listCandidates(event.id).map((cand) => {
+    const list = candidates.map((cand) => {
       const stage = event.stages.find((s) => s.id === cand.stageId)
       const mine = scores.filter((s) => s.candidateId === cand.id)
       const summary = stage ? summarizeScores(stage, mine) : null
@@ -57,7 +56,7 @@ export const eventRoutes = router()
     })
     return ok(c, list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
   })
-  .get('/:id/outbox', (c) => {
-    const event = eventFor(c, c.req.param('id'), 'operate')
-    return ok(c, c.get('repo').outboxForEvent(event.id))
+  .get('/:id/outbox', async (c) => {
+    const event = await eventFor(c, c.req.param('id'), 'operate')
+    return ok(c, await c.get('repo').outboxForEvent(event.id))
   })

@@ -12,6 +12,15 @@ export const OTP_MAX_FAILURES_PER_HOUR = 25
 // Keyed hash so a leaked DB does not reveal live codes. Without OTP_SECRET, pending codes simply die on restart.
 const SECRET = process.env.OTP_SECRET ?? randomBytes(32).toString('hex')
 
+/**
+ * Test login while no mail provider is set up: this one email gets `code` instead of a random code and no mail.
+ * Every other limit (challenge cookie, 5 guesses per code, hourly caps) still applies.
+ */
+export interface FixedLogin {
+  email: string
+  code: string
+}
+
 export const generateCode = () => String(randomInt(0, 1_000_000)).padStart(6, '0')
 export const newChallenge = () => randomBytes(32).toString('hex')
 export const keyedHash = (value: string) => createHmac('sha256', SECRET).update(value).digest('hex')

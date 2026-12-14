@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from '../server/app.ts'
-import { openDb } from '../server/db.ts'
 import { createMemoryMailer, type MemoryMailer } from '../server/mailer.ts'
-import { createRepo } from '../server/repo.ts'
+import type { Repo } from '../server/repo.ts'
 import { makeEvent } from './fixtures.ts'
+import { createBackground, makeRepo } from './store.ts'
 
 type App = ReturnType<typeof createApp>
 let app: App
-let repo: ReturnType<typeof createRepo>
+let repo: Repo
 let mailer: MemoryMailer
+let bg: ReturnType<typeof createBackground>
 
 async function call(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
   const res = await app.request(path, {
@@ -27,6 +28,7 @@ async function login(email: string) {
     body: JSON.stringify({ email }),
   })
   expect(req.status).toBe(200)
+  await bg.flush()
   const challenge = (req.headers.get('set-cookie') ?? '').split(';')[0]
   const code = mailer.lastCodeFor(email)
   const res = await app.request('/api/auth/verify', {
@@ -40,12 +42,12 @@ async function login(email: string) {
 
 const { id: _id, createdAt: _c, ...eventInput } = makeEvent()
 
-beforeEach(() => {
-  const db = openDb(':memory:')
-  repo = createRepo(db)
-  repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
+beforeEach(async () => {
+  repo = makeRepo()
+  await repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
   mailer = createMemoryMailer()
-  app = createApp(repo, { mailer })
+  bg = createBackground()
+  app = createApp(repo, { mailer, background: bg.run })
 })
 
 async function setup() {
@@ -195,9 +197,9 @@ describe('security hardening', () => {
 
   it('expired sessions are rejected', async () => {
     let t = Date.parse('2026-12-01T00:00:00Z')
-    repo = createRepo(openDb(':memory:'), () => new Date(t).toISOString())
-    repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
-    app = createApp(repo, { mailer })
+    repo = makeRepo(() => new Date(t).toISOString())
+    await repo.createUser({ email: 'admin@m.org', name: 'Admin', isAdmin: true })
+    app = createApp(repo, { mailer, background: bg.run })
     const ck = await login('admin@m.org')
     expect((await call('/api/me', { cookie: ck })).status).toBe(200)
     t += 15 * 24 * 3600 * 1000

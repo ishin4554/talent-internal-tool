@@ -51,6 +51,16 @@ export function createConsoleMailer(): Mailer {
   }
 }
 
+/** Production without a mail provider yet: sending fails loudly instead of logging message bodies (login codes). */
+export function createDisabledMailer(): Mailer {
+  return {
+    delivers: false,
+    async send() {
+      throw new Error('Mail is not configured (SMTP_URL / MAIL_FROM unset)')
+    },
+  }
+}
+
 export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
   // Bounded timeouts: a hung SMTP server must not hold API requests for minutes.
   const transport = nodemailer.createTransport({ url: smtpUrl, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 } as SMTPTransport.Options)
