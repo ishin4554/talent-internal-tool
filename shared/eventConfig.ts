@@ -44,6 +44,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
     if (!OPTION_TYPES.includes(f.type)) return
     const options = f.options ?? []
     if (options.length === 0) add(`「${f.label}」需至少一個選項`, fieldAt(i))
+    if (options.some((o) => !o.trim())) add(`「${f.label}」有空白選項`, fieldAt(i))
     for (const d of new Set(duplicates(options))) add(`「${f.label}」選項重複：${d}`, fieldAt(i))
   })
   for (const s of e.stages) {

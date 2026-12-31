@@ -1,99 +1,160 @@
-import { useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 import type { EventInput } from '../../../shared/eventConfig.ts'
-import { changeFieldType } from '../../../shared/form.ts'
-import { type FieldType, type FormField, OPTION_TYPES } from '../../../shared/types.ts'
+import type { FormField } from '../../../shared/types.ts'
 import type { Patch } from './EventSettings.tsx'
+import { type CardDrag, FieldCard } from './form/FieldCard.tsx'
+import { duplicateField, followIndex, insertField, moveField, type NewFieldKind, removeField, restoreField } from './form/formOps.ts'
 
-const TYPE_LABEL: Record<FieldType, string> = {
-  text: '短文字',
-  textarea: '長文字',
-  email: 'Email',
-  url: '網址',
-  number: '數字',
-  select: '下拉選單',
-  radio: '單選（選項按鈕）',
-  checkbox: '單一勾選',
-  checkboxes: '多選（核取方塊）',
-  section: '區段標題',
-}
-const replaceAt = <T,>(list: T[], i: number, item: T) => list.map((x, j) => (j === i ? item : x))
-
-function nextKey(fields: FormField[]): string {
-  let n = fields.length + 1
-  while (fields.some((f) => f.key === `q${n}`)) n += 1
-  return `q${n}`
+interface Props {
+  draft: EventInput
+  patch: Patch
+  errorRows?: ReadonlyMap<number, string>
+  /** Keys that already have stored answers and must not change. */
+  lockedKeys?: ReadonlySet<string>
 }
 
-export function FormBuilder({ draft, patch, errorRows }: { draft: EventInput; patch: Patch; errorRows?: ReadonlyMap<number, string> }) {
-  const set = (i: number, f: FormField) => patch({ formFields: replaceAt(draft.formFields, i, f) })
+type Drop = { index: number; edge: 'before' | 'after' }
+/** After a move, refocus the same control (by aria-label) inside the card at its new position. */
+type FocusRequest = { index: number; label: string | null }
+
+const NO_LOCKS: ReadonlySet<string> = new Set()
+
+export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: Props) {
+  const fields = draft.formFields
+  const listRef = useRef<HTMLOListElement>(null)
+  const [active, setActive] = useState<number | null>(null)
+  const [announce, setAnnounce] = useState('')
+  const [removed, setRemoved] = useState<{ field: FormField; index: number } | null>(null)
+  const [dragFrom, setDragFrom] = useState<number | null>(null)
+  const [drop, setDrop] = useState<Drop | null>(null)
+  const [focusReq, setFocusReq] = useState<FocusRequest | null>(null)
+
+  useEffect(() => {
+    if (!focusReq) return
+    const cardEl = listRef.current?.children[focusReq.index] as HTMLElement | undefined
+    const target = focusReq.label ? cardEl?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focusReq.label)}"]`) : null
+    ;(target ?? cardEl?.querySelector<HTMLElement>('.fb-title, .fb-preview'))?.focus()
+    setFocusReq(null)
+  }, [focusReq])
+
+  const setFields = (formFields: FormField[]) => patch({ formFields })
+
+  function move(from: number, to: number, keepFocus: boolean) {
+    const next = moveField(fields, from, to)
+    if (next === fields) return
+    const label = keepFocus ? (document.activeElement?.getAttribute('aria-label') ?? null) : null
+    // Move buttons carry the old position's label text; the card keeps its label, so the same name still matches.
+    setFields(next)
+    setActive((a) => followIndex(a, from, to))
+    setAnnounce(`「${fields[from].label}」已移到第 ${to + 1} 題`)
+    if (keepFocus) setFocusReq({ index: to, label })
+  }
+
+  function insert(after: number, kind: NewFieldKind) {
+    const { next, index } = insertField(fields, after, kind)
+    setFields(next)
+    setActive(index)
+    setFocusReq({ index, label: null })
+  }
+
+  function duplicate(i: number) {
+    const { next, index } = duplicateField(fields, i)
+    if (next === fields) return
+    setFields(next)
+    setActive(index)
+    setAnnounce(`已複製「${fields[i].label}」`)
+    setFocusReq({ index, label: null })
+  }
+
+  function remove(i: number) {
+    const next = removeField(fields, i)
+    if (next === fields) return
+    setFields(next)
+    setRemoved({ field: fields[i], index: i })
+    setActive(null)
+  }
+
+  function undoRemove() {
+    if (!removed) return
+    const index = Math.min(removed.index, fields.length)
+    setFields(restoreField(fields, index, removed.field))
+    setActive(index)
+    setRemoved(null)
+    setFocusReq({ index, label: null })
+  }
+
+  const dragFor = (i: number): CardDrag => ({
+    dragging: dragFrom === i,
+    dropEdge: drop?.index === i && dragFrom !== null ? drop.edge : null,
+    onHandleDragStart: (e) => {
+      const cardEl = e.currentTarget.closest('li')
+      e.dataTransfer.effectAllowed = 'move'
+      e.dataTransfer.setData('text/plain', String(i))
+      if (cardEl) e.dataTransfer.setDragImage(cardEl, 24, 16)
+      setDragFrom(i)
+    },
+    onDragEnd: () => {
+      setDragFrom(null)
+      setDrop(null)
+    },
+    onDragOver: (e: DragEvent<HTMLLIElement>) => {
+      if (dragFrom === null) return
+      e.preventDefault()
+      const rect = e.currentTarget.getBoundingClientRect()
+      const edge = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after'
+      if (drop?.index !== i || drop.edge !== edge) setDrop({ index: i, edge })
+    },
+    onDrop: (e: DragEvent<HTMLLIElement>) => {
+      e.preventDefault()
+      if (dragFrom !== null && drop) {
+        const slot = drop.edge === 'after' ? drop.index + 1 : drop.index
+        move(dragFrom, dragFrom < slot ? slot - 1 : slot, false)
+      }
+      setDragFrom(null)
+      setDrop(null)
+    },
+  })
+
   return (
-    <section className="settings-sec">
+    <section className="settings-sec fb">
       <h2>報名表</h2>
       <p className="muted small">
-        姓名與 Email 是固定欄位。key 用在名單篩選與信件變數，建立後盡量不要改。說明文字支援 **粗體**、「- 」開頭的清單、單獨一行「---」分隔線。
+        點題目卡片就能編輯。拖拉 ⠿ 或按 ↑↓ 調整順序（游標在卡片裡時也能按 Alt＋↑／↓）。說明文字支援 **粗體**、「- 」開頭的清單、單獨一行「---」分隔線。
       </p>
-      <div className="form-fields">
-        {draft.formFields.map((f, i) => (
-          <FieldRow key={i} field={f} error={errorRows?.get(i)} onChange={(next) => set(i, next)} onRemove={() => patch({ formFields: draft.formFields.filter((_, j) => j !== i) })} />
+      <ol className="fb-list" aria-label="報名表題目" ref={listRef}>
+        {fields.map((f, i) => (
+          <FieldCard
+            key={i}
+            field={f}
+            index={i}
+            total={fields.length}
+            active={active === i}
+            error={errorRows?.get(i)}
+            keyLocked={lockedKeys.has(f.key)}
+            drag={dragFor(i)}
+            onActivate={() => {
+              setActive(i)
+              setFocusReq({ index: i, label: null })
+            }}
+            onChange={(next) => setFields(fields.map((x, j) => (j === i ? next : x)))}
+            onMove={(dir) => move(i, i + dir, true)}
+            onDuplicate={() => duplicate(i)}
+            onRemove={() => remove(i)}
+            onInsert={(kind) => insert(i, kind)}
+          />
         ))}
+      </ol>
+      {removed && (
+        <div className="fb-undo" role="status">
+          已刪除「{removed.field.label}」
+          <button type="button" className="link-btn" onClick={undoRemove}>復原</button>
+        </div>
+      )}
+      <div className="fb-add">
+        <button type="button" className="btn" onClick={() => insert(-1, 'question')}>＋ 新增題目</button>
+        <button type="button" className="btn" onClick={() => insert(-1, 'section')}>＋ 新增區段標題</button>
       </div>
-      <button className="btn" onClick={() => patch({ formFields: [...draft.formFields, { key: nextKey(draft.formFields), label: '新問題', type: 'text', required: false }] })}>
-        新增欄位
-      </button>
+      <p className="sr-only" aria-live="polite">{announce}</p>
     </section>
-  )
-}
-
-function FieldRow({ field: f, error, onChange, onRemove }: { field: FormField; error?: string; onChange: (f: FormField) => void; onRemove: () => void }) {
-  const isSection = f.type === 'section'
-  return (
-    <div className={`row form-field-row${isSection ? ' is-section' : ''}${error ? ' has-error' : ''}`} tabIndex={error ? -1 : undefined}>
-      <input aria-label={isSection ? '區段標題' : '欄位名稱'} value={f.label} onChange={(e) => onChange({ ...f, label: e.target.value })} />
-      <input aria-label="key" className="key" value={f.key} disabled={f.system} onChange={(e) => onChange({ ...f, key: e.target.value })} />
-      <select aria-label="類型" value={f.type} disabled={f.system} onChange={(e) => onChange(changeFieldType(f, e.target.value as FieldType))}>
-        {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </select>
-      {!isSection && (
-        <label className="inline">
-          <input type="checkbox" checked={f.required} disabled={f.system} onChange={(e) => onChange({ ...f, required: e.target.checked })} />
-          必填
-        </label>
-      )}
-      {f.type === 'checkboxes' && (
-        <label className="inline">
-          <input type="checkbox" checked={f.requireAll === true} onChange={(e) => onChange({ ...f, requireAll: e.target.checked || undefined })} />
-          必須全部勾選
-        </label>
-      )}
-      {!f.system && <button className="link-btn danger" onClick={onRemove}>刪除</button>}
-      <textarea
-        aria-label={isSection ? '區段說明' : '題目說明'}
-        className="field-desc"
-        rows={isSection ? 3 : 1}
-        placeholder={isSection ? '區段說明（選填）' : '題目說明（選填）'}
-        value={f.description ?? ''}
-        onChange={(e) => onChange({ ...f, description: e.target.value || undefined })}
-      />
-      {error && <p className="field-error">{error}</p>}
-      {OPTION_TYPES.includes(f.type) && (
-        <OptionsInput key={`${f.key}-${f.type}`} options={f.options ?? []} onCommit={(options) => onChange({ ...f, options })} />
-      )}
-    </div>
-  )
-}
-
-/** One option per line (options may contain commas); parsed on blur so typing is never interrupted. */
-function OptionsInput({ options, onCommit }: { options: string[]; onCommit: (o: string[]) => void }) {
-  const [text, setText] = useState(options.join('\n'))
-  return (
-    <textarea
-      aria-label="選項"
-      className="options"
-      rows={Math.min(Math.max(options.length, 2), 10)}
-      placeholder="一行一個選項"
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => onCommit(text.split('\n').map((s) => s.trim()).filter(Boolean))}
-    />
   )
 }

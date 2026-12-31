@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { isDraftDirty } from '../../settingsDraft.ts'
 import { BasicInfo } from './BasicInfo.tsx'
 import { FormBuilder } from './FormBuilder.tsx'
+import { lockedKeys } from './form/formOps.ts'
 import { issueIndex } from './issues.ts'
 import { WorkflowEditor } from './workflow/WorkflowEditor.tsx'
 
@@ -44,6 +45,8 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
   // After the first failed save, problems update live so a fixed field clears its mark right away.
   const issues: ConfigIssue[] = useMemo(() => (attempted ? eventConfigIssues(draft) : []), [attempted, draft])
   const marks = useMemo(() => issueIndex(issues), [issues])
+  const hasApplicants = candidates.length > 0 || (event.candidateCount ?? 0) > 0
+  const frozenKeys = useMemo(() => lockedKeys(hasApplicants, baseline.formFields), [hasApplicants, baseline])
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
 
@@ -88,7 +91,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
     <div className="settings">
       <BasicInfo draft={draft} patch={patch} errors={marks.fields} />
       <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} />
-      <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} />
+      <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} lockedKeys={frozenKeys} />
       <div className="save-bar">
         {messages.length > 0 && (
           <ul className="error" role="alert">{messages.map((m, i) => <li key={`${i}-${m}`}>{m}</li>)}</ul>
