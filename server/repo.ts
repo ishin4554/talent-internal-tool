@@ -84,6 +84,12 @@ export interface Repo {
    */
   commitMove(next: Candidate, expectedStageId: string, emails: NewEmail[]): Promise<OutboxEmail[] | null>
 
+  /**
+   * Atomically mark that the application emails for (event, applicant email) were sent; false if already marked.
+   * Keeps a public form from mailing the same address twice, even for simultaneous submissions.
+   */
+  claimApplyMail(eventId: string, email: string): Promise<boolean>
+
   // scores
   scoresForCandidate(candidateId: string): Promise<Score[]>
   scoresForEvent(eventId: string): Promise<Score[]>

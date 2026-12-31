@@ -186,6 +186,8 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
         return emails.map(insertEmail)
       })
     },
+    claimApplyMail: async (eventId, email) =>
+      db.prepare('INSERT OR IGNORE INTO apply_mail (event_id, email, at) VALUES (?, ?, ?)').run(eventId, email.toLowerCase(), now()).changes === 1,
 
     // scores
     scoresForCandidate: async (candidateId) =>

@@ -26,7 +26,8 @@ export async function candidateFor(c: Context<Env>, candidateId: string, need: N
 /** Email templates (and recipients) are operator-only configuration. */
 export function redactFor<E extends RecruitEvent>(event: E, role: EventRole | null): E {
   if (role === 'operator') return event
-  return { ...event, transitions: event.transitions.map((t) => ({ ...t, actions: [] })) }
+  // undefined is dropped from the JSON response, so scorers never see apply email templates either.
+  return { ...event, applyEmails: undefined, transitions: event.transitions.map((t) => ({ ...t, actions: [] })) }
 }
 
 export function requireAdmin(c: Context<Env>) {

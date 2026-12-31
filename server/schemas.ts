@@ -46,6 +46,7 @@ export const eventSchema = z.object({
   formFields: z.array(formField).max(60),
   stages: z.array(stage).max(20),
   transitions: z.array(z.object({ id, from: id, to: id, actions: z.array(emailAction).max(10) })).max(200),
+  applyEmails: z.object({ enabled: z.boolean(), actions: z.array(emailAction).max(10) }).optional(),
 })
 
 export const duplicateSchema = z.object({ copyMembers: z.boolean() })

@@ -44,6 +44,22 @@ function recipients(action: EmailAction, cand: Candidate): string[] {
   return (action.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 }
 
+function renderActions(actions: EmailAction[], cand: Candidate, vars: Record<string, string>): OutgoingEmail[] {
+  return actions.flatMap((action) =>
+    recipients(action, cand).map((to) => ({
+      to: singleLine(to),
+      subject: singleLine(renderTemplate(action.subject, vars)),
+      body: renderTemplate(action.body, vars),
+    })),
+  )
+}
+
+/** Emails to send when `cand` has just applied; `{{to}}` is the first stage, `{{from}}` is empty. */
+export function applyEmailsFor(event: RecruitEvent, cand: Candidate): OutgoingEmail[] {
+  if (!event.applyEmails?.enabled) return []
+  return renderActions(event.applyEmails.actions, cand, templateVars(event, cand, '', cand.stageId))
+}
+
 export function moveCandidate(
   event: RecruitEvent,
   cand: Candidate,
@@ -54,14 +70,7 @@ export function moveCandidate(
   const transition = event.transitions.find((t) => t.from === cand.stageId && t.to === toStageId)
   if (!transition) return { ok: false, error: '此狀態切換未在招募流程中設定' }
 
-  const vars = templateVars(event, cand, cand.stageId, toStageId)
-  const emails = transition.actions.flatMap((action) =>
-    recipients(action, cand).map((to) => ({
-      to: singleLine(to),
-      subject: singleLine(renderTemplate(action.subject, vars)),
-      body: renderTemplate(action.body, vars),
-    })),
-  )
+  const emails = renderActions(transition.actions, cand, templateVars(event, cand, cand.stageId, toStageId))
   const candidate: Candidate = {
     ...cand,
     stageId: toStageId,

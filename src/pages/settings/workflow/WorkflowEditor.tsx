@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EventInput } from '../../../../shared/eventConfig.ts'
 import type { Patch } from '../EventSettings.tsx'
+import { ApplyEmailSettings } from './ApplyEmailSettings.tsx'
 import { addStage, type Flow } from './ops.ts'
 import { StageDetail } from './StageDetail.tsx'
 import { TransitionDetail } from './TransitionDetail.tsx'
@@ -12,11 +13,12 @@ interface Props {
   counts: Map<string, number>
   errorStages?: ReadonlySet<string>
   errorTransitions?: ReadonlySet<string>
+  applyEmailsError?: boolean
 }
 
 const NONE: ReadonlySet<string> = new Set()
 
-export function WorkflowEditor({ draft, patch, counts, errorStages = NONE, errorTransitions = NONE }: Props) {
+export function WorkflowEditor({ draft, patch, counts, errorStages = NONE, errorTransitions = NONE, applyEmailsError = false }: Props) {
   const [selected, setSelected] = useState<Selection>(null)
   const panelRef = useRef<HTMLElement>(null)
   // Below 1720px the editor sits under the canvas: bring it into view so a click visibly does something.
@@ -53,6 +55,7 @@ export function WorkflowEditor({ draft, patch, counts, errorStages = NONE, error
           {!stage && !transition && <p className="muted wf-hint">點選上面的狀態或箭頭，在這裡編輯。</p>}
         </aside>
       </div>
+      <ApplyEmailSettings draft={draft} patch={patch} hasError={applyEmailsError} />
     </section>
   )
 }
