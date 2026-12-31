@@ -6,8 +6,11 @@ export type NewFieldKind = 'question' | 'section'
 
 const inRange = (list: readonly unknown[], i: number) => i >= 0 && i < list.length
 
-function nextKey(fields: readonly FormField[]): string {
-  const used = new Set(fields.map((f) => f.key))
+const NONE: ReadonlySet<string> = new Set()
+
+/** `reserved`: keys not in the list that must still not be reused (saved with answers, or held for undo). */
+function nextKey(fields: readonly FormField[], reserved: ReadonlySet<string>): string {
+  const used = new Set([...fields.map((f) => f.key), ...reserved])
   let n = fields.length + 1
   while (used.has(`q${n}`)) n += 1
   return `q${n}`
@@ -25,21 +28,21 @@ export function moveField(fields: FormField[], from: number, to: number): FormFi
 }
 
 /** Adds a blank question or section heading after `after` (-1 = at the end). */
-export function insertField(fields: FormField[], after: number, kind: NewFieldKind): { next: FormField[]; index: number } {
+export function insertField(fields: FormField[], after: number, kind: NewFieldKind, reserved = NONE): { next: FormField[]; index: number } {
   const index = inRange(fields, after) ? after + 1 : fields.length
   const field: FormField =
     kind === 'section'
-      ? { key: nextKey(fields), label: '未命名區段', type: 'section', required: false }
-      : { key: nextKey(fields), label: '未命名問題', type: 'text', required: false }
+      ? { key: nextKey(fields, reserved), label: '未命名區段', type: 'section', required: false }
+      : { key: nextKey(fields, reserved), label: '未命名問題', type: 'text', required: false }
   return { next: insertAt(fields, index, field), index }
 }
 
 /** Copies a field right after itself with a fresh key. System fields cannot be copied. */
-export function duplicateField(fields: FormField[], i: number): { next: FormField[]; index: number } {
+export function duplicateField(fields: FormField[], i: number, reserved = NONE): { next: FormField[]; index: number } {
   const src = fields[i]
   if (!src || src.system) return { next: fields, index: i }
   const { system: _system, ...rest } = src
-  const copy: FormField = { ...rest, key: nextKey(fields), ...(src.options ? { options: [...src.options] } : {}) }
+  const copy: FormField = { ...rest, key: nextKey(fields, reserved), ...(src.options ? { options: [...src.options] } : {}) }
   return { next: insertAt(fields, i + 1, copy), index: i + 1 }
 }
 

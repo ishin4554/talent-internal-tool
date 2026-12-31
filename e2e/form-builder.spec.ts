@@ -58,6 +58,10 @@ async function editForm(page: Page, id: string) {
   expect(before.slice(0, 4)).toEqual(['妳／你的名字是？', 'Email', '報名表單', FB])
   await card(page, FB).locator('.fb-handle').dragTo(card(page, 'Email'), { targetPosition: { x: 40, y: 4 } })
   await expect.poll(() => order(page).then((o) => o.slice(0, 4))).toEqual(['妳／你的名字是？', FB, 'Email', '報名表單'])
+  // Moving to the top disables that card's 上移; focus still stays on the moved card
+  await card(page, FB).getByRole('button', { name: `上移「${FB}」` }).click()
+  await expect.poll(() => order(page).then((o) => o[0])).toBe(FB)
+  await expect(card(page, FB).locator(':focus')).toHaveCount(1)
   await pause(page, 1000)
 
   // 2. Keyboard: Alt+↑ moves the focused card, focus follows it; buttons do the same
@@ -116,6 +120,7 @@ async function editForm(page: Page, id: string) {
   await card(page, VOLUNTEER).click()
   await active(page).getByRole('button', { name: '刪除' }).click()
   await expect(card(page, VOLUNTEER)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '復原' })).toBeFocused()
   await page.getByRole('button', { name: '復原' }).click()
   await expect(card(page, VOLUNTEER)).toHaveCount(1)
   await card(page, VOLUNTEER).click()

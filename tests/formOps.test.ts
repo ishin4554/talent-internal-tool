@@ -59,6 +59,13 @@ describe('insertField', () => {
     expect(next[index]).toMatchObject({ type: 'section', label: '未命名區段', required: false })
   })
 
+  it('never reuses a reserved key (saved with answers, or held for undo)', () => {
+    const shorter = [name, email]
+    expect(insertField(shorter, -1, 'question').next[2].key).toBe('q3')
+    expect(insertField(shorter, -1, 'question', new Set(['q3'])).next[2].key).toBe('q4')
+    expect(duplicateField(fields, 3, new Set(['q5'])).next[4].key).toBe('q6')
+  })
+
   it('picks a key not already used', () => {
     const taken: FormField[] = [...fields, { ...why, key: 'q5' }, { ...why, key: 'q6' }]
     const { next, index } = insertField(taken, -1, 'question')

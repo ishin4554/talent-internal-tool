@@ -37,11 +37,21 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
   const [dragFrom, setDragFrom] = useState<number | null>(null)
   const [drop, setDrop] = useState<Drop | null>(null)
   const [focusReq, setFocusReq] = useState<FocusRequest | null>(null)
+  const [focusUndo, setFocusUndo] = useState(false)
+  const undoRef = useRef<HTMLButtonElement>(null)
+
+  // The deleted card's controls are gone; park focus on 復原 so keyboard users can undo right away.
+  useEffect(() => {
+    if (!focusUndo) return
+    undoRef.current?.focus()
+    setFocusUndo(false)
+  }, [focusUndo])
 
   useEffect(() => {
     if (!focusReq) return
     const cardEl = listRef.current?.children[focusReq.index] as HTMLElement | undefined
-    const target = focusReq.label ? cardEl?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focusReq.label)}"]`) : null
+    // :not(:disabled) — a move button is disabled once its card reaches the top / bottom; fall back to the card itself.
+    const target = focusReq.label ? cardEl?.querySelector<HTMLElement>(`[aria-label="${CSS.escape(focusReq.label)}"]:not(:disabled)`) : null
     ;(target ?? cardEl?.querySelector<HTMLElement>('.fb-title, .fb-preview'))?.focus()
     setFocusReq(null)
   }, [focusReq])
@@ -53,29 +63,36 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
   }, [removed])
 
   const setFields = (formFields: FormField[]) => patch({ formFields })
+  /** Keys a new or copied question must not take. */
+  const reserved = (): ReadonlySet<string> => new Set([...lockedKeys, ...(removed ? [removed.field.key] : [])])
+  /** Undo restores by position, so it only stays offered until the list changes shape again. */
+  const structural = (formFields: FormField[]) => {
+    setFields(formFields)
+    setRemoved(null)
+  }
 
   function move(from: number, to: number, keepFocus: boolean) {
     const next = moveField(fields, from, to)
     if (next === fields) return
+    // The card keeps its label, so the focused control's aria-label still identifies it at the new position.
     const label = keepFocus ? (document.activeElement?.getAttribute('aria-label') ?? null) : null
-    // Move buttons carry the old position's label text; the card keeps its label, so the same name still matches.
-    setFields(next)
+    structural(next)
     setActive((a) => followIndex(a, from, to))
     setAnnounce(`「${fields[from].label}」已移到第 ${to + 1} 個位置`)
     if (keepFocus) setFocusReq({ index: to, label })
   }
 
   function insert(after: number, kind: NewFieldKind) {
-    const { next, index } = insertField(fields, after, kind)
-    setFields(next)
+    const { next, index } = insertField(fields, after, kind, reserved())
+    structural(next)
     setActive(index)
     setFocusReq({ index, label: null })
   }
 
   function duplicate(i: number) {
-    const { next, index } = duplicateField(fields, i)
+    const { next, index } = duplicateField(fields, i, reserved())
     if (next === fields) return
-    setFields(next)
+    structural(next)
     setActive(index)
     setAnnounce(`已複製「${fields[i].label}」`)
     setFocusReq({ index, label: null })
@@ -87,6 +104,7 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
     setFields(next)
     setRemoved({ field: fields[i], index: i })
     setActive(null)
+    setFocusUndo(true)
   }
 
   function undoRemove() {
@@ -169,7 +187,7 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
       {removed && (
         <div className="fb-undo" role="status">
           已刪除「{removed.field.label}」
-          <button type="button" className="link-btn" onClick={undoRemove}>復原</button>
+          <button ref={undoRef} type="button" className="link-btn" onClick={undoRemove}>復原</button>
         </div>
       )}
       <div className="fb-add">

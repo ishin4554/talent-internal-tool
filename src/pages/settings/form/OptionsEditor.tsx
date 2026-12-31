@@ -34,10 +34,13 @@ export function OptionsEditor({ field, onChange }: { field: FormField; onChange:
                 className="fb-option-input"
                 aria-label={`選項 ${n}`}
                 value={o}
-                aria-invalid={!o.trim() || options.indexOf(o) !== i}
+                aria-invalid={!o.trim() || options.findIndex((x) => x.trim() === o.trim()) !== i}
                 onChange={(e) => onChange(setOption(field, i, e.target.value))}
+                // The public form trims answers before matching them, so stray spaces would make an option unpickable.
+                onBlur={() => o !== o.trim() && onChange(setOption(field, i, o.trim()))}
                 onKeyDown={(e) => {
-                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+                  // keyCode 229: Safari reports the IME-confirming Enter with isComposing already false.
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return
                   e.preventDefault()
                   add(i)
                 }}

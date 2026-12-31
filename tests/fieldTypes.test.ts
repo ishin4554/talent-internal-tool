@@ -111,6 +111,14 @@ describe('validateEventConfig — new field types', () => {
     const e = makeEvent({ formFields: [...base, { ...terms, options: ['a', '  '] }] })
     expect(validateEventConfig(e)).toEqual(['「參與過哪屆」有空白選項'])
   })
+  it('treats options that differ only by spaces as duplicates', () => {
+    const e = makeEvent({ formFields: [...base, { ...terms, options: ['a', 'a '] }] })
+    expect(validateEventConfig(e)).toEqual(['「參與過哪屆」選項重複：a'])
+  })
+  it('reports several blank options once', () => {
+    const e = makeEvent({ formFields: [...base, { ...terms, options: ['a', '', ' '] }] })
+    expect(validateEventConfig(e)).toEqual(['「參與過哪屆」有空白選項'])
+  })
   it('accepts a section without options', () => {
     expect(validateEventConfig(makeEvent({ formFields: [...base, intro] }))).toEqual([])
   })

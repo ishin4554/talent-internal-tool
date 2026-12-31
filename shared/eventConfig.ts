@@ -45,7 +45,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
     const options = f.options ?? []
     if (options.length === 0) add(`「${f.label}」需至少一個選項`, fieldAt(i))
     if (options.some((o) => !o.trim())) add(`「${f.label}」有空白選項`, fieldAt(i))
-    for (const d of new Set(duplicates(options))) add(`「${f.label}」選項重複：${d}`, fieldAt(i))
+    for (const d of new Set(duplicates(options.map((o) => o.trim()).filter(Boolean)))) add(`「${f.label}」選項重複：${d}`, fieldAt(i))
   })
   for (const s of e.stages) {
     if (!s.name.trim()) add('狀態名稱不可空白', { kind: 'stage', id: s.id })
