@@ -1,18 +1,41 @@
-import { parseInline, parseRichText } from '../../shared/richText.ts'
+import Markdown, { type Components } from 'react-markdown'
+import remarkBreaks from 'remark-breaks'
+import remarkGfm from 'remark-gfm'
+import { normalizeMarkdown, safeHref } from '../../shared/richText.ts'
 
-function Line({ text }: { text: string }) {
-  return <>{parseInline(text).map((s, i) => (s.bold ? <strong key={i}>{s.text}</strong> : <span key={i}>{s.text}</span>))}</>
+/** Everything else (raw HTML, images, tables…) is dropped; text inside is kept. */
+const ALLOWED = ['p', 'br', 'strong', 'em', 'del', 'ul', 'ol', 'li', 'a', 'hr', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'code', 'pre']
+
+/** The page owns <h1>, so Markdown headings start one level lower. */
+const components: Components = {
+  h1: ({ children }) => <h2>{children}</h2>,
+  h2: ({ children }) => <h3>{children}</h3>,
+  h3: ({ children }) => <h4>{children}</h4>,
+  h4: ({ children }) => <h5>{children}</h5>,
+  h5: ({ children }) => <h6>{children}</h6>,
+  a: ({ href, children }) => {
+    const safe = safeHref(href)
+    return safe ? <a href={safe} target="_blank" rel="noopener noreferrer">{children}</a> : <>{children}</>
+  },
 }
 
-/** Renders paragraphs, **bold**, bullet lists and --- dividers as React nodes (never raw HTML). */
+/**
+ * Renders admin-written Markdown (JD, section / question help) as React nodes.
+ * Raw HTML is never turned into DOM (skipHtml) and links are whitelisted to http(s) / mailto.
+ */
 export function RichText({ text, className }: { text: string; className?: string }) {
   return (
     <div className={['rich', className].filter(Boolean).join(' ')}>
-      {parseRichText(text).map((b, i) => {
-        if (b.type === 'hr') return <hr key={i} />
-        if (b.type === 'ul') return <ul key={i}>{b.items.map((t, j) => <li key={j}><Line text={t} /></li>)}</ul>
-        return <p key={i}>{b.lines.map((l, j) => <span key={j}>{j > 0 && <br />}<Line text={l} /></span>)}</p>
-      })}
+      <Markdown
+        remarkPlugins={[remarkGfm, remarkBreaks]}
+        skipHtml
+        allowedElements={ALLOWED}
+        unwrapDisallowed
+        urlTransform={(url) => safeHref(url) ?? ''}
+        components={components}
+      >
+        {normalizeMarkdown(text)}
+      </Markdown>
     </div>
   )
 }

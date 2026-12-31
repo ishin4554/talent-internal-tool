@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import type { EventInput } from '../../../shared/eventConfig.ts'
 import type { EventStatus } from '../../../shared/types.ts'
 import type { Patch } from './EventSettings.tsx'
+import { JdEditor } from './JdEditor.tsx'
 
 interface Props {
   draft: EventInput
@@ -54,9 +55,7 @@ export function BasicInfo({ draft, patch, errors = {} }: Props) {
           </select>
         </Field>
       </div>
-      <Field label="JD">
-        <textarea rows={6} value={draft.jd} onChange={(e) => patch({ jd: e.target.value })} />
-      </Field>
+      <JdEditor value={draft.jd} onChange={(jd) => patch({ jd })} />
     </section>
   )
 }

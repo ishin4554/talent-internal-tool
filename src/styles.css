@@ -275,6 +275,30 @@ textarea { width: 100%; resize: vertical; }
 .rich p { margin: 0 0 10px; }
 .rich ul { margin: 0 0 10px; padding-left: 1.3em; }
 .rich hr { border: 0; border-top: 1px solid var(--line, #ddd); margin: 14px 0; }
+.rich ol { margin: 0 0 10px; padding-left: 1.5em; }
+.rich li > ul, .rich li > ol { margin: 4px 0 0; }
+.rich li > p { margin: 0; }
+.rich h2, .rich h3, .rich h4, .rich h5, .rich h6 { margin: 18px 0 8px; line-height: 1.35; }
+.rich h2 { font-size: 1.25rem; }
+.rich h3 { font-size: 1.08rem; }
+.rich h4, .rich h5, .rich h6 { font-size: 1rem; }
+.rich > :first-child { margin-top: 0; }
+.rich > :last-child { margin-bottom: 0; }
+.rich blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--line, #ddd); color: var(--muted); }
+.rich a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* PingFang's strikeout metric draws no visible line in Chromium, so paint it. (CJK has no italic face; Latin text still slants.) */
+.rich del { text-decoration: line-through; text-decoration-color: transparent; background: linear-gradient(currentColor, currentColor) 0 55% / 100% 1px no-repeat; color: var(--muted); }
+.rich em { font-style: italic; }
+.rich code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em; background: var(--sand); padding: 0 4px; border-radius: 3px; }
+/* MIN-60: JD editor preview */
+.jd-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.jd-editor-head label { font-size: 0.88rem; color: var(--muted); }
+.jd-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.jd-toggle button { border: 0; background: transparent; padding: 3px 12px; font: inherit; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.jd-toggle button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.jd-preview { min-height: 140px; border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; background: #fff; }
+.jd-hint { margin: 4px 0 14px; font-size: 0.82rem; color: var(--muted); }
+.jd-hint code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
 .answer-list { margin: 0; padding-left: 1.2em; }
 
 /* MIN-44: confirmations, unsaved state, field errors, collapsed scorecards */
