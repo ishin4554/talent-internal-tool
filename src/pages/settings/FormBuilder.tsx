@@ -154,7 +154,7 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
     <section className="settings-sec fb">
       <h2>報名表</h2>
       <p className="muted small">
-        點題目卡片就能編輯。拖拉 ⠿ 或按 ↑↓ 調整順序（游標在卡片裡時也能按 Alt＋↑／↓）。說明文字支援 **粗體**、「- 」開頭的清單、單獨一行「---」分隔線。
+        點題目卡片就能編輯。拖拉 ⠿ 或按 ↑↓ 調整順序（游標在卡片裡時也能按 Alt＋↑／↓）。說明文字支援 Markdown（**粗體**、「- 」清單、[文字](網址) 連結、「---」分隔線等，跟 JD 一樣）。
       </p>
       <ol className="fb-list" aria-label="報名表題目" ref={listRef}>
         {fields.map((f, i) => (
