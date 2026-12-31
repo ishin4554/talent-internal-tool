@@ -12,8 +12,8 @@ test('第八屆助理招募表單：多選、單選、說明、區段、全部�
   // 1. Public form: rich intro, section heading, help text
   await page.goto(`/apply/${id}`)
   await expect(page.getByRole('heading', { name: TITLE })).toBeVisible()
-  await expect(page.locator('.jd strong').first()).toHaveText('第八屆曼陀號計畫 助理招募')
-  await expect(page.locator('.jd li')).toHaveCount(3)
+  await expect(page.locator('.jd h2')).toHaveText('🚢 第八屆曼陀號計畫 助理招募')
+  await expect(page.locator('.jd > ul > li')).toHaveCount(3)
   await expect(page.getByRole('heading', { name: '報名表單' })).toBeVisible()
   await expect(page.getByText('例如：王大明 / David Wang')).toBeVisible()
   await pause(page, 1200)
