@@ -16,6 +16,3 @@ firestore-debug.log
 .firebase
 .vercel
 *.tsbuildinfo
-
-# Multica local preview config (local only)
-.multica/
