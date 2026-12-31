@@ -1,4 +1,4 @@
-import type { RecruitEvent } from './types.ts'
+import { OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
 
@@ -23,7 +23,10 @@ export function validateEventConfig(e: EventInput): string[] {
   for (const d of duplicates(e.formFields.map((f) => f.key))) errors.push(`欄位 key 重複：${d}`)
   for (const d of duplicates(e.stages.map((s) => s.id))) errors.push(`狀態 id 重複：${d}`)
   for (const f of e.formFields) {
-    if (f.type === 'select' && (f.options ?? []).length === 0) errors.push(`「${f.label}」需至少一個選項`)
+    if (!OPTION_TYPES.includes(f.type)) continue
+    const options = f.options ?? []
+    if (options.length === 0) errors.push(`「${f.label}」需至少一個選項`)
+    for (const d of new Set(duplicates(options))) errors.push(`「${f.label}」選項重複：${d}`)
   }
   for (const s of e.stages) {
     if (!s.name.trim()) errors.push('狀態名稱不可空白')

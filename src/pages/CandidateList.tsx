@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react'
+import { answerFields, formatAnswer } from '../../shared/answers.ts'
 import { filterCandidates } from '../../shared/filter.ts'
+import { OPTION_TYPES } from '../../shared/types.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
 
 interface Props {
@@ -8,14 +10,13 @@ interface Props {
   onSelect: (id: string) => void
 }
 
-const fmt = (v: unknown) => (v === true ? '是' : v === false ? '否' : v === undefined ? '' : String(v))
 
 export function CandidateList({ event, candidates, onSelect }: Props) {
   const [q, setQ] = useState('')
   const [stageId, setStageId] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
-  const filterable = event.formFields.filter((f) => f.type === 'select')
-  const columns = event.formFields.filter((f) => !f.system && f.type !== 'textarea').slice(0, 5)
+  const filterable = event.formFields.filter((f) => OPTION_TYPES.includes(f.type))
+  const columns = answerFields(event.formFields).filter((f) => !f.system && f.type !== 'textarea').slice(0, 5)
   const stageName = (id: string) => event.stages.find((s) => s.id === id)?.name ?? id
 
   const rows = useMemo(() => filterCandidates(candidates, { q, stageId, fields }), [candidates, q, stageId, fields])
@@ -59,7 +60,7 @@ export function CandidateList({ event, candidates, onSelect }: Props) {
                 <td><strong>{c.name}</strong></td>
                 <td>{c.email}</td>
                 <td>{stageName(c.stageId)}</td>
-                {columns.map((f) => <td key={f.key}>{fmt(c.answers[f.key])}</td>)}
+                {columns.map((f) => <td key={f.key}>{formatAnswer(c.answers[f.key])}</td>)}
                 <td className="num">{c.summary?.percent ?? '—'}</td>
                 <td className="num">{new Date(c.createdAt).toLocaleDateString('zh-TW')}</td>
               </tr>

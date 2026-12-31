@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { repoFromEnv } from './store.ts'
 import { defaultEventInput } from '../shared/defaults.ts'
 import type { StageChange } from '../shared/types.ts'
+import { ASSISTANT_FORM, ASSISTANT_INTRO, ASSISTANT_PEOPLE } from './seedAssistantForm.ts'
 
 // Demo data for local development / recording. Usage: DB_PATH=demo.db pnpm seed (or DATA_STORE=firestore with the emulator)
 const { repo } = await repoFromEnv(process.env)
@@ -39,4 +40,25 @@ for (const [name, email, track, years, stageId] of people) {
     answers: { name, email, track, years, motivation: `想把 ${years} 年的${track}經驗帶給下一屆學員。` },
   })
 }
-process.stdout.write(`Seeded event ${event.id}\n`)
+const assistant = await repo.createEvent({
+  ...defaultEventInput(),
+  title: '第八屆曼陀號計畫－助理招募（demo）',
+  targetRole: '第八屆助理',
+  headcount: 6,
+  status: 'open',
+  jd: ASSISTANT_INTRO,
+  formFields: ASSISTANT_FORM,
+})
+await repo.setPermission(op.id, assistant.id, 'operator')
+for (const p of ASSISTANT_PEOPLE) {
+  const at = repo.now()
+  await repo.insertCandidate({
+    id: randomUUID(), eventId: assistant.id, stageId: 'applied', name: p.name, email: p.email, createdAt: at,
+    history: [{ from: null, to: 'applied', byUserId: null, at }],
+    answers: {
+      ...p, facebook: 'https://facebook.com/demo', volunteer: '讀書會志工一年', why: '想把當學員時收到的幫助傳下去',
+      portfolio: 'https://linkedin.com/in/demo', confirm: ['我已確認可以全程協助行政工作', '我已了解助教在曼陀號計畫擔任的角色'],
+    },
+  })
+}
+process.stdout.write(`Seeded event ${event.id} and ${assistant.id}\n`)

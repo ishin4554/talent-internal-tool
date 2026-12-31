@@ -1,4 +1,4 @@
-import type { Answers, FormField } from './types.ts'
+import { type Answers, type FieldType, type FormField, OPTION_TYPES } from './types.ts'
 
 export type SubmissionResult =
   | { ok: true; answers: Answers }
@@ -17,7 +17,21 @@ function isUrl(v: string): boolean {
 
 type FieldCheck = { value?: Answers[string]; error?: string }
 
+/** Multi-select: only known options, deduped, in option order. */
+function checkMulti(field: FormField, raw: unknown): FieldCheck {
+  const picked = raw === undefined || raw === null || raw === '' ? [] : raw
+  if (!Array.isArray(picked) || !picked.every((v) => typeof v === 'string')) return { error: '答案格式不正確' }
+  const options = field.options ?? []
+  if (!picked.every((v) => options.includes(v))) return { error: '請從選項中選擇' }
+  const value = options.filter((o) => picked.includes(o))
+  if (field.requireAll && value.length < options.length) return { error: '每一項都需要勾選' }
+  if (value.length === 0) return field.required ? { error: '至少勾選一項' } : {}
+  return { value }
+}
+
 function checkField(field: FormField, raw: unknown): FieldCheck {
+  if (field.type === 'section') return {}
+  if (field.type === 'checkboxes') return checkMulti(field, raw)
   if (field.type === 'checkbox') {
     const checked = raw === true || raw === 'true'
     return field.required && !checked ? { error: '必須勾選' } : { value: checked }
@@ -32,6 +46,7 @@ function checkField(field: FormField, raw: unknown): FieldCheck {
     case 'number':
       return Number.isFinite(Number(text)) ? { value: Number(text) } : { error: '請輸入數字' }
     case 'select':
+    case 'radio':
       return field.options?.includes(text) ? { value: text } : { error: '請從選項中選擇' }
     default:
       return text.length > 5000 ? { error: '內容過長' } : { value: text }
@@ -48,4 +63,11 @@ export function validateSubmission(fields: FormField[], input: Record<string, un
     else if (r.value !== undefined) answers[field.key] = r.value
   }
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, answers }
+}
+
+/** Switching a field's type keeps only the settings the new type understands. */
+export function changeFieldType(f: FormField, type: FieldType): FormField {
+  const { options, requireAll: _requireAll, ...rest } = f
+  const withOptions = OPTION_TYPES.includes(type) ? { options: options?.length ? options : ['選項 1'] } : {}
+  return { ...rest, ...withOptions, type, required: type === 'section' ? false : f.required }
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { FIELD_TYPES } from '../shared/types.ts'
 
 const id = z.string().min(1).max(80)
 const text = (max: number) => z.string().max(max)
@@ -17,10 +18,12 @@ export const permissionSchema = z.object({ eventId: id, role: z.enum(['operator'
 const formField = z.object({
   key: z.string().regex(/^[a-zA-Z][\w-]{0,39}$/, 'key 只能用英數與底線'),
   label: text(120).min(1),
-  type: z.enum(['text', 'textarea', 'email', 'url', 'number', 'select', 'checkbox']),
+  type: z.enum(FIELD_TYPES),
   required: z.boolean(),
   options: z.array(text(120)).max(50).optional(),
   system: z.boolean().optional(),
+  description: text(5000).optional(),
+  requireAll: z.boolean().optional(),
 })
 const stage = z.object({
   id,

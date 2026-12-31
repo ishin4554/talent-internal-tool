@@ -15,7 +15,16 @@ export interface EventPermission {
   role: EventRole
 }
 
-export type FieldType = 'text' | 'textarea' | 'email' | 'url' | 'number' | 'select' | 'checkbox'
+/**
+ * select = dropdown (one value), radio = radio buttons (one value), checkbox = a single yes/no tick,
+ * checkboxes = multi-select (string[]), section = a heading with text that collects no answer.
+ */
+export type FieldType = 'text' | 'textarea' | 'email' | 'url' | 'number' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'section'
+
+export const FIELD_TYPES: readonly FieldType[] = ['text', 'textarea', 'email', 'url', 'number', 'select', 'radio', 'checkbox', 'checkboxes', 'section']
+
+/** Field types that pick from `options`. */
+export const OPTION_TYPES: readonly FieldType[] = ['select', 'radio', 'checkboxes']
 
 export interface FormField {
   key: string
@@ -23,6 +32,10 @@ export interface FormField {
   type: FieldType
   required: boolean
   options?: string[]
+  /** Help text shown under the question (for a section: its body, basic formatting allowed). */
+  description?: string
+  /** checkboxes only: every option must be ticked (e.g. a confirmation list). */
+  requireAll?: boolean
   /** System fields (name / email) cannot be removed from the form. */
   system?: boolean
 }
@@ -73,7 +86,8 @@ export interface RecruitEvent {
   createdAt: string
 }
 
-export type Answers = Record<string, string | number | boolean>
+export type AnswerValue = string | number | boolean | string[]
+export type Answers = Record<string, AnswerValue>
 
 export interface StageChange {
   from: string | null

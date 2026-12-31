@@ -1,4 +1,4 @@
-import type { Candidate } from './types.ts'
+import type { AnswerValue, Candidate } from './types.ts'
 
 export interface CandidateFilter {
   q?: string
@@ -8,8 +8,12 @@ export interface CandidateFilter {
 }
 
 function haystack(c: Candidate): string {
-  return [c.name, c.email, ...Object.values(c.answers).map(String)].join(' ').toLowerCase()
+  return [c.name, c.email, ...Object.values(c.answers).flat().map(String)].join(' ').toLowerCase()
 }
+
+/** Multi-select answers match when they contain the value; others compare as strings. */
+const matches = (answer: AnswerValue | undefined, v: string) =>
+  Array.isArray(answer) ? answer.includes(v) : String(answer ?? '') === v
 
 export function filterCandidates<T extends Candidate>(list: T[], f: CandidateFilter): T[] {
   const q = f.q?.trim().toLowerCase()
@@ -18,6 +22,6 @@ export function filterCandidates<T extends Candidate>(list: T[], f: CandidateFil
     (c) =>
       (!q || haystack(c).includes(q)) &&
       (!f.stageId || c.stageId === f.stageId) &&
-      fieldEntries.every(([k, v]) => String(c.answers[k] ?? '') === v),
+      fieldEntries.every(([k, v]) => matches(c.answers[k], v)),
   )
 }
