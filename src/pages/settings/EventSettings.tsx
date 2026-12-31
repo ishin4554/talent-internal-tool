@@ -5,6 +5,7 @@ import { eventConfigIssues } from '../../../shared/eventConfig.ts'
 import { api, ApiError, type CandidateRow, type EventWithRole } from '../../api.ts'
 import { useSession } from '../../auth.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { DuplicateEventButton } from '../../components/DuplicateEventButton.tsx'
 import { isDraftDirty } from '../../settingsDraft.ts'
 import { BasicInfo } from './BasicInfo.tsx'
 import { FormBuilder } from './FormBuilder.tsx'
@@ -86,6 +87,14 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
 
   return (
     <div className="settings">
+      <div className="settings-toolbar">
+        <span className="muted">想用同樣的設定開新的招募？</span>
+        <DuplicateEventButton
+          eventId={event.id}
+          title={event.title}
+          note={dirty ? '目前還沒儲存的修改不會被複製；複製完離開這頁時會再問你要不要放棄這些修改。' : undefined}
+        />
+      </div>
       <BasicInfo draft={draft} patch={patch} errors={marks.fields} />
       <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} />
       <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} />

@@ -48,6 +48,8 @@ export const eventSchema = z.object({
   transitions: z.array(z.object({ id, from: id, to: id, actions: z.array(emailAction).max(10) })).max(200),
 })
 
+export const duplicateSchema = z.object({ copyMembers: z.boolean() })
+
 export const applySchema = z.object({ answers: z.record(z.string(), z.unknown()) })
 const emailList = text(500)
   .min(1)

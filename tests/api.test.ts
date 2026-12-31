@@ -258,3 +258,49 @@ describe('review follow-ups', () => {
     expect(big.status).toBe(413)
   })
 })
+
+describe('duplicate event', () => {
+  it('operator copies the config without candidates; the copy is a draft they can operate', async () => {
+    const { eventId, opCk } = await setup()
+    const res = await call(`/api/events/${eventId}/duplicate`, { method: 'POST', body: { copyMembers: true }, cookie: opCk })
+    expect(res.status).toBe(201)
+    expect(res.data.id).not.toBe(eventId)
+    expect(res.data.status).toBe('draft')
+    expect(res.data.formFields).toEqual(eventInput.formFields)
+    expect(res.data.transitions).toEqual(eventInput.transitions)
+    const list = await call(`/api/events/${res.data.id}/candidates`, { cookie: opCk })
+    expect(list.data).toEqual([])
+    expect((await call(`/api/events/${res.data.id}`, { cookie: opCk })).data.role).toBe('operator')
+  })
+
+  it('copyMembers=false leaves the scorer out of the copy', async () => {
+    const { eventId, adminCk, scCk } = await setup()
+    const res = await call(`/api/events/${eventId}/duplicate`, { method: 'POST', body: { copyMembers: false }, cookie: adminCk })
+    expect(res.status).toBe(201)
+    expect((await call(`/api/events/${res.data.id}`, { cookie: scCk })).status).toBe(404)
+  })
+
+  it('scorer gets 403, outsider 404, and a bad body 400', async () => {
+    const { eventId, scCk, outCk, adminCk } = await setup()
+    const path = `/api/events/${eventId}/duplicate`
+    expect((await call(path, { method: 'POST', body: { copyMembers: true }, cookie: scCk })).status).toBe(403)
+    expect((await call(path, { method: 'POST', body: { copyMembers: true }, cookie: outCk })).status).toBe(404)
+    expect((await call(path, { method: 'POST', body: { copyMembers: 'yes' }, cookie: adminCk })).status).toBe(400)
+    expect((await call('/api/events', { cookie: adminCk })).data).toHaveLength(1)
+  })
+
+  it('applying to the copy never shows up in the source', async () => {
+    const { eventId, adminCk } = await setup()
+    const copy = await call(`/api/events/${eventId}/duplicate`, { method: 'POST', body: { copyMembers: true }, cookie: adminCk })
+    await call(`/api/events/${copy.data.id}`, { method: 'PUT', body: { ...copy.data, status: 'open', id: undefined, createdAt: undefined }, cookie: adminCk })
+    const apply = await call(`/api/public/events/${copy.data.id}/apply`, {
+      method: 'POST',
+      body: { answers: { name: '李新人', email: 'new@x.com', track: 'Eng', agree: true } },
+    })
+    expect(apply.status).toBe(201)
+    const src = await call(`/api/events/${eventId}/candidates`, { cookie: adminCk })
+    expect(src.data.map((c: any) => c.email)).toEqual(['ming@x.com'])
+    const dst = await call(`/api/events/${copy.data.id}/candidates`, { cookie: adminCk })
+    expect(dst.data.map((c: any) => c.email)).toEqual(['new@x.com'])
+  })
+})
