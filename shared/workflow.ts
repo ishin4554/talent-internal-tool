@@ -17,9 +17,9 @@ export function allowedTargets(event: RecruitEvent, fromStageId: string): Stage[
   return event.stages.filter((s) => targetIds.has(s.id))
 }
 
-export function templateVars(event: RecruitEvent, cand: Candidate, fromId: string, toId: string) {
+export function templateVars(event: RecruitEvent, cand: Candidate, fromId: string, toId: string): Record<string, string> {
   const stageName = (id: string) => event.stages.find((s) => s.id === id)?.name ?? ''
-  const answers = Object.fromEntries(Object.entries(cand.answers).map(([k, v]) => [k, String(v)]))
+  const answers = Object.fromEntries(Object.entries(cand.answers).map(([k, v]) => [k, Array.isArray(v) ? v.join('、') : String(v)]))
   return {
     ...answers,
     name: cand.name,

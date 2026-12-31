@@ -1,0 +1,102 @@
+import { expect, test } from '@playwright/test'
+import { eventId, login, logout, pause } from './helpers.ts'
+
+const TITLE = '第八屆曼陀號計畫－助理招募（demo）'
+const group = (name: RegExp) => ({ name })
+
+test('第八屆助理招募表單：多選、單選、說明、區段、全部勾選', async ({ page }) => {
+  await login(page, 'admin@mentorship.org')
+  const id = await eventId(page, TITLE)
+  await logout(page)
+
+  // 1. Public form: rich intro, section heading, help text
+  await page.goto(`/apply/${id}`)
+  await expect(page.getByRole('heading', { name: TITLE })).toBeVisible()
+  await expect(page.locator('.jd strong').first()).toHaveText('第八屆曼陀號計畫 助理招募')
+  await expect(page.locator('.jd li')).toHaveCount(3)
+  await expect(page.getByRole('heading', { name: '報名表單' })).toBeVisible()
+  await expect(page.getByText('例如：王大明 / David Wang')).toBeVisible()
+  await pause(page, 1200)
+
+  // 2. Empty submit shows per-type errors
+  await page.getByRole('button', { name: '送出報名' }).click()
+  await expect(page.getByText('至少勾選一項').first()).toBeVisible()
+  await pause(page, 1000)
+
+  // 3. Fill everything; confirmation needs every box
+  await page.getByLabel('妳／你的名字是？').fill('許心妤')
+  await page.getByLabel('Email').fill('hsinyu@example.com')
+  await page.getByLabel('妳／你的 Facebook 連結？').fill('https://facebook.com/hsinyu')
+  const terms = page.getByRole('group', group(/參與過哪屆/))
+  await terms.getByLabel('第六屆').check()
+  await terms.getByLabel('第七屆').check()
+  await page.getByRole('group', group(/當時參與的組別/)).getByLabel('User Experience 使用者體驗設計').check()
+  await page.getByRole('group', group(/當時擔任的角色/)).getByLabel('水手').check()
+  await page.getByLabel('是否有擔任任何活動').fill('擔任過兩年讀書會主持人')
+  const team = page.getByRole('group', group(/想擔任哪個組別/))
+  await team.getByLabel('活動組').check()
+  await team.getByLabel('官網組').check()
+  await expect(team.getByLabel('活動組')).not.toBeChecked()
+  await page.getByLabel('為什麼想擔任曼陀號計畫的助理？').fill('想回饋曼陀號')
+  await page.getByLabel('有沒有其他的簡歷或作品集').fill('https://linkedin.com/in/hsinyu')
+  const slots = page.getByRole('group', group(/可配合的線上面試時間/))
+  await slots.getByLabel('2026/01/12（一） 21:00-22:00').check()
+  await slots.getByLabel('2026/01/15（四） 20:00-21:00').check()
+  const confirm = page.getByRole('group', group(/請協助再次確認/))
+  await confirm.getByLabel('我已確認可以全程協助行政工作').check()
+  await pause(page)
+  await page.getByRole('button', { name: '送出報名' }).click()
+  await expect(confirm.getByText('每一項都需要勾選').last()).toBeVisible()
+  await pause(page, 1000)
+  await confirm.getByLabel('我已了解助教在曼陀號計畫擔任的角色').check()
+  await page.getByRole('button', { name: '送出報名' }).click()
+  await expect(page.getByText('報名已送出')).toBeVisible()
+  await pause(page, 1000)
+
+  // 4. Candidate panel shows array answers as lists
+  await login(page, 'admin@mentorship.org')
+  await page.getByRole('link', { name: new RegExp(TITLE) }).first().click()
+  await page.locator('.lane[data-stage="已報名"]').getByRole('button', { name: /許心妤/ }).click()
+  const panel = page.getByRole('dialog', { name: '人選詳細資料' })
+  await expect(panel.locator('.answer-list li', { hasText: '2026/01/15（四） 20:00-21:00' })).toBeVisible()
+  await expect(panel.getByText('官網組')).toBeVisible()
+  await expect(panel.getByText('報名表單')).toHaveCount(0)
+  await panel.getByText('可配合的線上面試時間').scrollIntoViewIfNeeded()
+  await pause(page, 1500)
+  await page.keyboard.press('Escape')
+
+  // 5. List: filter by radio and by one option of a multi-select
+  await page.getByRole('link', { name: '名單' }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(3)
+  await page.getByLabel('妳／你想擔任哪個組別的助理？').selectOption('官網組')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await pause(page)
+  await page.getByLabel('妳／你想擔任哪個組別的助理？').selectOption('')
+  await page.getByLabel('參與過哪屆曼陀號計畫？（可複選）').selectOption('第六屆')
+  await expect(page.locator('tbody tr')).toHaveCount(2)
+  await expect(page.getByRole('cell', { name: '第六屆、第七屆' }).first()).toBeVisible()
+  await pause(page, 1200)
+
+  // 6. Form builder: add a multi-select confirmation with help text
+  await page.getByRole('link', { name: '設定' }).click()
+  await page.getByRole('heading', { name: '報名表' }).scrollIntoViewIfNeeded()
+  await page.getByRole('button', { name: '新增欄位' }).click()
+  const row = page.locator('.form-field-row').last()
+  await row.getByLabel('欄位名稱').fill('參加說明會的場次')
+  await row.getByLabel('類型').selectOption('checkboxes')
+  await row.getByLabel('選項').fill('1/5 線上場\n1/7 實體場')
+  await row.getByLabel('選項').blur()
+  await row.getByLabel('題目說明').fill('至少參加一場')
+  await row.getByLabel('必填').check()
+  await pause(page, 1000)
+  await page.getByRole('button', { name: '儲存設定' }).click()
+  await expect(page.getByText('設定已儲存')).toBeVisible()
+  await logout(page)
+
+  await page.goto(`/apply/${id}`)
+  const added = page.getByRole('group', group(/參加說明會的場次/))
+  await added.scrollIntoViewIfNeeded()
+  await expect(added.getByLabel('1/7 實體場')).toBeVisible()
+  await expect(added.getByText('至少參加一場')).toBeVisible()
+  await pause(page, 1500)
+})

@@ -1,10 +1,11 @@
 import { type FormEvent, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import type { FormField } from '../../shared/types.ts'
 import { api, ApiError } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
+import { FieldInput, type FieldValue } from '../components/FieldInput.tsx'
+import { RichText } from '../components/RichText.tsx'
 
-type Values = Record<string, string | boolean>
+type Values = Record<string, FieldValue>
 
 export function ApplyPage() {
   const { eventId = '' } = useParams()
@@ -14,7 +15,7 @@ export function ApplyPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
 
-  function update(key: string, v: string | boolean) {
+  function update(key: string, v: FieldValue) {
     setValues({ ...values, [key]: v })
     if (errors[key]) setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => k !== key)))
   }
@@ -46,7 +47,7 @@ export function ApplyPage() {
     <div className="apply">
       <h1>{event.title}</h1>
       <p className="apply-role">招募 {event.targetRole}，名額 {event.headcount} 人</p>
-      {event.jd && <div className="jd">{event.jd}</div>}
+      {event.jd && <RichText className="jd" text={event.jd} />}
       <form onSubmit={submit} noValidate>
         {event.formFields.map((f) => (
           <FieldInput key={f.key} field={f} value={values[f.key]} error={errors[f.key]} onChange={(v) => update(f.key, v)} />
@@ -55,35 +56,5 @@ export function ApplyPage() {
         <button className="btn primary" type="submit">送出報名</button>
       </form>
     </div>
-  )
-}
-
-function FieldInput({ field: f, value, error, onChange }: { field: FormField; value: string | boolean | undefined; error?: string; onChange: (v: string | boolean) => void }) {
-  const label = <span>{f.label}{f.required && <span className="req" aria-label="必填">＊</span>}</span>
-  if (f.type === 'checkbox') {
-    return (
-      <label className="field check">
-        <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
-        {label}
-        {error && <em className="field-error">{error}</em>}
-      </label>
-    )
-  }
-  const common = { value: typeof value === 'string' ? value : '', onChange: (e: { target: { value: string } }) => onChange(e.target.value), 'aria-invalid': Boolean(error) }
-  return (
-    <label className="field">
-      {label}
-      {f.type === 'textarea' ? (
-        <textarea rows={5} {...common} />
-      ) : f.type === 'select' ? (
-        <select {...common}>
-          <option value="">請選擇</option>
-          {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-      ) : (
-        <input type={f.type === 'number' ? 'number' : f.type === 'email' ? 'email' : f.type === 'url' ? 'url' : 'text'} {...common} />
-      )}
-      {error && <em className="field-error">{error}</em>}
-    </label>
   )
 }

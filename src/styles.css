@@ -257,3 +257,22 @@ textarea { width: 100%; resize: vertical; }
 .pending-edit input { width: 100%; }
 .pending-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tab-count { margin-left: 4px; font-size: 0.75rem; background: var(--signal); color: #fff; border-radius: 9px; padding: 0 6px; }
+
+/* MIN-50: richer form fields */
+.form-field-row textarea.field-desc, .form-field-row textarea.options { flex-basis: 100%; margin-left: 0; font: inherit; }
+.form-field-row.is-section { border-top: 2px solid var(--ink); padding-top: 10px; margin-top: 6px; }
+.form-field-row.is-section > input:first-child { font-weight: 600; }
+.field-label { font-size: 0.88rem; color: var(--muted); }
+.field-help { font-size: 0.82rem; color: var(--muted); white-space: pre-wrap; }
+.field .check { display: flex; align-items: center; gap: 8px; }
+.choices { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.choices legend { padding: 0; margin-bottom: 2px; }
+.choice { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.choice input { margin-top: 3px; }
+.form-section { margin: 20px 0 12px; padding-top: 16px; border-top: 2px solid var(--ink); }
+.form-section h2 { font-size: 1.3rem; margin: 0 0 6px; }
+.rich { white-space: normal; }
+.rich p { margin: 0 0 10px; }
+.rich ul { margin: 0 0 10px; padding-left: 1.3em; }
+.rich hr { border: 0; border-top: 1px solid var(--line, #ddd); margin: 14px 0; }
+.answer-list { margin: 0; padding-left: 1.2em; }

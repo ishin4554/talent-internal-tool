@@ -133,6 +133,29 @@ describe('public apply', () => {
   })
 })
 
+describe('new form field types', () => {
+  it('saves radio / checkboxes / section fields and stores array answers', async () => {
+    const { eventId, opCk } = await setup()
+    const formFields = [
+      ...eventInput.formFields,
+      { key: 'sec', label: '報名表單', type: 'section', required: false, description: '**請**填寫' },
+      { key: 'team', label: '組別', type: 'radio', required: true, options: ['活動組', '官網組'], description: '選一個' },
+      { key: 'terms', label: '屆數', type: 'checkboxes', required: true, options: ['一', '二'], requireAll: false },
+    ]
+    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', body: { ...eventInput, formFields }, cookie: opCk })
+    expect(saved.status).toBe(200)
+    const apply = await call(`/api/public/events/${eventId}/apply`, {
+      method: 'POST',
+      body: { answers: { name: '林', email: 'lin@x.com', track: 'PM', agree: true, team: '官網組', terms: ['二', '一'] } },
+    })
+    expect(apply.status).toBe(201)
+    const list = await call(`/api/events/${eventId}/candidates`, { cookie: opCk })
+    const lin = list.data.find((c: { email: string }) => c.email === 'lin@x.com')
+    expect(lin.answers.terms).toEqual(['一', '二'])
+    expect(lin.answers.team).toBe('官網組')
+  })
+})
+
 describe('pipeline', () => {
   it('lists candidates for viewers only', async () => {
     const { eventId, scCk, outCk } = await setup()

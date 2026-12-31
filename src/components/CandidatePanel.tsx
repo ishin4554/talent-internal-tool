@@ -1,3 +1,5 @@
+import { answerFields, formatAnswer } from '../../shared/answers.ts'
+import type { AnswerValue, FormField } from '../../shared/types.ts'
 import { useEffect } from 'react'
 import { api, type EventWithRole } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
@@ -13,7 +15,13 @@ interface Props {
   onChanged: () => Promise<void>
 }
 
-const fmt = (v: unknown) => (v === true ? '是' : v === false ? '否' : String(v ?? ''))
+
+function AnswerView({ field, value }: { field: FormField; value: AnswerValue | undefined }) {
+  if (Array.isArray(value)) return <ul className="answer-list">{value.map((o) => <li key={o}>{o}</li>)}</ul>
+  const text = formatAnswer(value)
+  if (!text) return <span className="muted">未填</span>
+  return field.type === 'url' ? <a href={text} target="_blank" rel="noreferrer">{text}</a> : <>{text}</>
+}
 
 export function CandidatePanel({ candidateId, event, canOperate, onClose, onChanged }: Props) {
   const { data, error, reload } = useAsync(() => api.candidate(candidateId), [candidateId])
@@ -49,15 +57,11 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
             <section className="panel-sec">
               <h3>報名資料</h3>
               <dl className="answers">
-                {event.formFields.map((f) => (
+                {answerFields(event.formFields).map((f) => (
                   <div key={f.key}>
                     <dt>{f.label}</dt>
                     <dd>
-                      {f.type === 'url' && data.candidate.answers[f.key] ? (
-                        <a href={String(data.candidate.answers[f.key])} target="_blank" rel="noreferrer">{fmt(data.candidate.answers[f.key])}</a>
-                      ) : (
-                        fmt(data.candidate.answers[f.key]) || <span className="muted">未填</span>
-                      )}
+                      <AnswerView field={f} value={data.candidate.answers[f.key]} />
                     </dd>
                   </div>
                 ))}
