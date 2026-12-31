@@ -17,6 +17,11 @@ export function allowedTargets(event: RecruitEvent, fromStageId: string): Stage[
   return event.stages.filter((s) => targetIds.has(s.id))
 }
 
+/** A stage with no outgoing transition is an end state (e.g. 錄取／未錄取): once there, a candidate cannot move back. */
+export function isFinalStage(event: Pick<RecruitEvent, 'transitions'>, stageId: string): boolean {
+  return !event.transitions.some((t) => t.from === stageId)
+}
+
 export function templateVars(event: RecruitEvent, cand: Candidate, fromId: string, toId: string): Record<string, string> {
   const stageName = (id: string) => event.stages.find((s) => s.id === id)?.name ?? ''
   const answers = Object.fromEntries(Object.entries(cand.answers).map(([k, v]) => [k, Array.isArray(v) ? v.join('、') : String(v)]))

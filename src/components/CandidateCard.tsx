@@ -1,4 +1,5 @@
 import { answerFields, formatAnswer } from '../../shared/answers.ts'
+import { needsMyScore } from '../../shared/scoring.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
 
 interface Props {
@@ -19,8 +20,7 @@ function highlights(c: CandidateRow, e: EventWithRole): string[] {
 }
 
 export function CandidateCard({ candidate: c, event, draggable, onDragStart, onDragEnd, onOpen }: Props) {
-  const stage = event.stages.find((s) => s.id === c.stageId)
-  const needsScore = (stage?.criteria.length ?? 0) > 0 && !c.scoredByMe
+  const needsScore = needsMyScore(c, event)
   return (
     <button
       type="button"

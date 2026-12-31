@@ -58,7 +58,9 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
 
   app.use('/api/*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, '送出的內容太大') }))
   const TEN_MIN = 10 * 60 * 1000
-  app.post('/api/auth/request-code', rateLimit({ limit: 10, windowMs: TEN_MIN, clientIp }))
+  // AUTH_CODE_RATE_LIMIT exists for E2E: the whole suite logs in from one address (same idea as OTP_RESEND_SECONDS).
+  const codeLimit = Number(process.env.AUTH_CODE_RATE_LIMIT ?? 10)
+  app.post('/api/auth/request-code', rateLimit({ limit: codeLimit, windowMs: TEN_MIN, clientIp }))
   app.post('/api/auth/verify', rateLimit({ limit: 30, windowMs: TEN_MIN, clientIp }))
   app.post('/api/public/events/:id/apply', rateLimit({ limit: 20, windowMs: TEN_MIN, clientIp }))
   app.route('/api/auth', authRoutes)

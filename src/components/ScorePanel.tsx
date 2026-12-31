@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { summarizeScores } from '../../shared/scoring.ts'
+import { summarizeScores, unscoredCriteria } from '../../shared/scoring.ts'
 import type { Stage } from '../../shared/types.ts'
 import { api, type CandidateDetail, type EventWithRole } from '../api.ts'
 import { useSession } from '../auth.tsx'
@@ -10,30 +10,67 @@ interface Props {
   onSaved: () => Promise<void>
 }
 
-/** Scorecards for every stage the candidate has reached; the current stage first. */
+interface CardProps {
+  stage: Stage
+  detail: CandidateDetail
+  onSaved: () => Promise<void>
+}
+
+/** The current stage's scorecard stays open; earlier stages collapse to a one-line summary that opens on click. */
 export function ScorePanel({ detail, event, onSaved }: Props) {
   const reached = new Set(detail.candidate.history.map((h) => h.to))
-  const stages = event.stages
-    .filter((s) => s.criteria.length > 0 && reached.has(s.id))
-    .sort((a, b) => Number(b.id === detail.candidate.stageId) - Number(a.id === detail.candidate.stageId))
+  const stages = event.stages.filter((s) => s.criteria.length > 0 && reached.has(s.id))
+  const current = stages.find((s) => s.id === detail.candidate.stageId)
+  const earlier = stages.filter((s) => s !== current)
   if (stages.length === 0) return null
   return (
     <>
-      {stages.map((s) => (
-        <StageScorecard key={s.id} stage={s} detail={detail} onSaved={onSaved} current={s.id === detail.candidate.stageId} />
-      ))}
+      {current && <CurrentScorecard key={current.id} stage={current} detail={detail} onSaved={onSaved} />}
+      {earlier.map((s) => <PastScorecard key={s.id} stage={s} detail={detail} onSaved={onSaved} />)}
     </>
   )
 }
 
-function StageScorecard({ stage, detail, onSaved, current }: { stage: Stage; detail: CandidateDetail; onSaved: () => Promise<void>; current: boolean }) {
+function useStageScores(stage: Stage, detail: CandidateDetail) {
   const { user } = useSession()
   const scores = detail.scores.filter((s) => s.stageId === stage.id)
-  const mine = scores.find((s) => s.userId === user.id)
+  return { scores, mine: scores.find((s) => s.userId === user.id), summary: summarizeScores(stage, scores) }
+}
+
+function CurrentScorecard({ stage, detail, onSaved }: CardProps) {
+  const { summary } = useStageScores(stage, detail)
+  return (
+    <section className="panel-sec scorecard" aria-label={`${stage.name}打分表`} data-current>
+      <h3>
+        {stage.name}打分表
+        {summary.percent != null && <span className="muted small">　平均 {summary.percent} 分，{summary.count} 人評</span>}
+      </h3>
+      <ScorecardForm stage={stage} detail={detail} onSaved={onSaved} />
+    </section>
+  )
+}
+
+function PastScorecard({ stage, detail, onSaved }: CardProps) {
+  const { summary, mine } = useStageScores(stage, detail)
+  const avg = summary.percent != null ? `平均 ${summary.percent} 分・${summary.count} 人評` : '還沒有人評分'
+  return (
+    <details className="panel-sec scorecard scorecard-past" aria-label={`${stage.name}打分表`}>
+      <summary>
+        {stage.name}打分表
+        <span className="muted small">　{avg}・{mine ? '你已評分' : '你還沒評分'}</span>
+      </summary>
+      <ScorecardForm stage={stage} detail={detail} onSaved={onSaved} />
+    </details>
+  )
+}
+
+function ScorecardForm({ stage, detail, onSaved }: CardProps) {
+  const { scores, mine, summary } = useStageScores(stage, detail)
   const [values, setValues] = useState<Record<string, number>>(mine?.values ?? {})
   const [comment, setComment] = useState(mine?.comment ?? '')
   const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
-  const summary = summarizeScores(stage, scores)
+  const missing = unscoredCriteria(stage, values).length
+  const hintId = `score-hint-${stage.id}`
 
   async function save() {
     try {
@@ -46,11 +83,7 @@ function StageScorecard({ stage, detail, onSaved, current }: { stage: Stage; det
   }
 
   return (
-    <section className="panel-sec scorecard" aria-label={`${stage.name}打分表`} data-current={current}>
-      <h3>
-        {stage.name}打分表
-        {summary.percent != null && <span className="muted small">　平均 {summary.percent} 分，{summary.count} 人評</span>}
-      </h3>
+    <>
       {stage.criteria.map((c) => (
         <fieldset key={c.id} className="criterion">
           <legend>{c.label}</legend>
@@ -75,7 +108,12 @@ function StageScorecard({ stage, detail, onSaved, current }: { stage: Stage; det
         <span>評語</span>
         <textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
       </label>
-      <button className="btn primary" onClick={save}>{mine ? '更新我的評分' : '送出評分'}</button>
+      <div>
+        <button className="btn primary" onClick={save} disabled={missing > 0} aria-describedby={missing > 0 ? hintId : undefined}>
+          {mine ? '更新我的評分' : '送出評分'}
+        </button>
+        {missing > 0 && <span id={hintId} className="muted small score-hint">還有 {missing} 項沒打</span>}
+      </div>
       {msg && <p className={msg.kind === 'ok' ? 'notice small' : 'error small'}>{msg.text}</p>}
       {scores.length > 0 && (
         <ul className="score-list">
@@ -88,6 +126,6 @@ function StageScorecard({ stage, detail, onSaved, current }: { stage: Stage; det
           ))}
         </ul>
       )}
-    </section>
+    </>
   )
 }

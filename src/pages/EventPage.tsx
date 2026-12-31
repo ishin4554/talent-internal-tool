@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api.ts'
 import { CandidatePanel } from '../components/CandidatePanel.tsx'
@@ -16,6 +17,8 @@ export function EventPage() {
   const candQ = useAsync(() => api.candidates(eventId), [eventId])
   const event = eventQ.data
   const selected = params.get('c')
+  // Scorers mostly come here to score: start them on the candidates waiting for them. null = follow the role default.
+  const [onlyMineChoice, setOnlyMine] = useState<{ eventId: string; value: boolean } | null>(null)
   const isOperator = event?.role === 'operator'
   // Pending count for the tab badge; only operators may read the outbox.
   const outboxQ = useAsync(() => (isOperator ? api.outbox(eventId) : Promise.resolve([])), [eventId, isOperator])
@@ -36,7 +39,9 @@ export function EventPage() {
   const canOperate = event.role === 'operator'
   const base = `/events/${event.id}`
   const applyUrl = `${window.location.origin}/apply/${event.id}`
-  const shared = { event, candidates: candQ.data ?? [], onSelect: select, reload: reloadCandidates, canOperate }
+  // A choice applies to the event it was made on; another event starts from its own role default.
+  const onlyMine = onlyMineChoice?.eventId === event.id ? onlyMineChoice.value : event.role === 'scorer'
+  const shared = { event, candidates: candQ.data ?? [], onSelect: select, reload: reloadCandidates, canOperate, onlyMine, onOnlyMineChange: (value: boolean) => setOnlyMine({ eventId: event.id, value }) }
 
   return (
     <section className="page event-page">

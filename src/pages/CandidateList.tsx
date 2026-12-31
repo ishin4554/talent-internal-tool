@@ -1,17 +1,21 @@
 import { useMemo, useState } from 'react'
 import { answerFields, formatAnswer } from '../../shared/answers.ts'
 import { filterCandidates } from '../../shared/filter.ts'
+import { needsMyScore } from '../../shared/scoring.ts'
 import { OPTION_TYPES } from '../../shared/types.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
+import { OnlyMineToggle } from '../components/OnlyMineToggle.tsx'
 
 interface Props {
   event: EventWithRole
   candidates: CandidateRow[]
+  onlyMine: boolean
+  onOnlyMineChange: (v: boolean) => void
   onSelect: (id: string) => void
 }
 
 
-export function CandidateList({ event, candidates, onSelect }: Props) {
+export function CandidateList({ event, candidates, onlyMine, onOnlyMineChange, onSelect }: Props) {
   const [q, setQ] = useState('')
   const [stageId, setStageId] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
@@ -19,7 +23,10 @@ export function CandidateList({ event, candidates, onSelect }: Props) {
   const columns = answerFields(event.formFields).filter((f) => !f.system && f.type !== 'textarea').slice(0, 5)
   const stageName = (id: string) => event.stages.find((s) => s.id === id)?.name ?? id
 
-  const rows = useMemo(() => filterCandidates(candidates, { q, stageId, fields }), [candidates, q, stageId, fields])
+  const rows = useMemo(() => {
+    const filtered = filterCandidates(candidates, { q, stageId, fields })
+    return onlyMine ? filtered.filter((c) => needsMyScore(c, event)) : filtered
+  }, [candidates, q, stageId, fields, onlyMine, event])
 
   return (
     <div className="list-view">
@@ -40,6 +47,7 @@ export function CandidateList({ event, candidates, onSelect }: Props) {
             {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         ))}
+        <OnlyMineToggle checked={onlyMine} onChange={onOnlyMineChange} />
         <span className="muted small">{rows.length} / {candidates.length} 人</span>
       </div>
       <div className="table-wrap">

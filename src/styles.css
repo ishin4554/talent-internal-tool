@@ -276,3 +276,25 @@ textarea { width: 100%; resize: vertical; }
 .rich ul { margin: 0 0 10px; padding-left: 1.3em; }
 .rich hr { border: 0; border-top: 1px solid var(--line, #ddd); margin: 14px 0; }
 .answer-list { margin: 0; padding-left: 1.2em; }
+
+/* MIN-44: confirmations, unsaved state, field errors, collapsed scorecards */
+.confirm-backdrop { position: fixed; inset: 0; background: rgba(20, 40, 52, 0.35); display: grid; place-items: center; z-index: 50; }
+.confirm-box { background: #fff; border-radius: 8px; padding: 20px 22px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
+.confirm-box p { margin: 0 0 18px; line-height: 1.6; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.btn.danger-solid { background: var(--signal); border-color: var(--signal); color: #fff; }
+.dirty-note { color: #8a5a00; margin-right: auto; }
+.field input[aria-invalid='true'], .field textarea[aria-invalid='true'], .form-field-row.has-error { border-color: var(--signal); }
+.form-field-row.has-error { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.field-error { color: var(--signal); font-size: 13px; margin: 4px 0 0; }
+.wf-node.has-error, .wf-chip.has-error { border-color: var(--signal); box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.25); }
+.score-hint { margin-left: 10px; }
+details.scorecard-past > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+details.scorecard-past > summary .muted { font-weight: 400; }
+details.scorecard-past[open] > summary { margin-bottom: 8px; }
+.only-mine { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.row-saved { color: #1f7a3d; margin-left: 8px; }
+.wf-panel { scroll-margin: 16px 0 88px; }
+.field-wrap { display: grid; gap: 0; }
+.field-wrap:has(.field-error) > .field { margin-bottom: 4px; }
+.field-wrap > .field-error { margin: 0 0 14px; }

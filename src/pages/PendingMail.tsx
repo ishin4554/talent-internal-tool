@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { api, type CandidateRow, type EventWithRole } from '../api.ts'
+import { useConfirm } from '../components/ConfirmDialog.tsx'
 import { PendingMailCard } from '../components/PendingMailCard.tsx'
+import { batchSendPrompt } from '../confirmText.ts'
 import { mailSummary } from '../mailSummary.ts'
 import { reviewQueue } from '../outboxReview.ts'
 import { useAsync } from '../useAsync.ts'
@@ -19,6 +21,7 @@ export function PendingMailPage({ event, candidates, onSelect, onChanged }: Prop
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; failed: boolean } | null>(null)
+  const { confirm, dialog } = useConfirm()
 
   if (error) return <p className="error">{error}</p>
   if (!data) return null
@@ -36,6 +39,12 @@ export function PendingMailPage({ event, candidates, onSelect, onChanged }: Prop
     if (next.has(id)) next.delete(id)
     else next.add(id)
     setSelected(next)
+  }
+
+  async function sendPicked() {
+    const prompt = batchSendPrompt(picked.length)
+    if (prompt && !(await confirm({ message: prompt, confirmLabel: `寄出 ${picked.length} 封` }))) return
+    await send(picked)
   }
 
   async function send(sendIds: string[]) {
@@ -71,7 +80,7 @@ export function PendingMailPage({ event, candidates, onSelect, onChanged }: Prop
             />
             全選（待寄出 {queue.pending} 封{queue.failed > 0 && `，寄送失敗 ${queue.failed} 封`}）
           </label>
-          <button className="btn primary" disabled={busy || picked.length === 0} onClick={() => send(picked)}>
+          <button className="btn primary" disabled={busy || picked.length === 0} onClick={() => void sendPicked()}>
             寄出選取的 {picked.length} 封
           </button>
         </div>
@@ -91,6 +100,7 @@ export function PendingMailPage({ event, candidates, onSelect, onChanged }: Prop
           onChanged={refresh}
         />
       ))}
+      {dialog}
     </div>
   )
 }

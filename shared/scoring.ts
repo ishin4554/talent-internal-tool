@@ -1,4 +1,4 @@
-import type { Result, Score, Stage } from './types.ts'
+import type { RecruitEvent, Result, ScoreCriterion, Score, Stage } from './types.ts'
 
 export function validateScore(stage: Stage, values: Record<string, number>): Result<Record<string, number>> {
   if (stage.criteria.length === 0) return { ok: false, error: '此階段沒有打分表' }
@@ -36,4 +36,15 @@ export function summarizeScores(stage: Stage, scores: Score[]): ScoreSummary {
   const perCriterion = Object.fromEntries(averaged.map(({ c, avg }) => [c.id, avg]))
   const ratio = averaged.reduce((sum, { avg }) => sum + avg, 0) / averaged.reduce((sum, { c }) => sum + c.max, 0)
   return { count: relevant.length, perCriterion, percent: Math.min(100, Math.round(ratio * 100)) }
+}
+
+/** Criteria of the stage that have no value yet; the scorecard can be sent only when this is empty. */
+export function unscoredCriteria(stage: Stage, values: Record<string, number>): ScoreCriterion[] {
+  return stage.criteria.filter((c) => typeof values[c.id] !== 'number')
+}
+
+/** The candidate sits in a stage with a scorecard and the current user has not scored it yet. */
+export function needsMyScore(c: { stageId: string; scoredByMe: boolean }, event: Pick<RecruitEvent, 'stages'>): boolean {
+  const stage = event.stages.find((s) => s.id === c.stageId)
+  return (stage?.criteria.length ?? 0) > 0 && !c.scoredByMe
 }

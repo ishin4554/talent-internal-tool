@@ -8,41 +8,65 @@ function duplicates(ids: string[]): string[] {
   return ids.filter((id, i) => ids.indexOf(id) !== i)
 }
 
-/** Returns human-readable config problems; empty array means valid. */
-export function validateEventConfig(e: EventInput): string[] {
-  const errors: string[] = []
+/** Where a config problem lives, so the settings page can mark and scroll to it. */
+export type IssueTarget =
+  | { kind: 'field'; name: 'title' | 'headcount' }
+  | { kind: 'stage'; id: string }
+  | { kind: 'formField'; index: number }
+  | { kind: 'transition'; id: string }
+
+export interface ConfigIssue {
+  message: string
+  target?: IssueTarget
+}
+
+/** Config problems with the item each one belongs to; empty array means valid. */
+export function eventConfigIssues(e: EventInput): ConfigIssue[] {
+  const issues: ConfigIssue[] = []
+  const add = (message: string, target?: IssueTarget) => issues.push(target ? { message, target } : { message })
   const stageIds = new Set(e.stages.map((s) => s.id))
-  if (!e.title.trim()) errors.push('事件名稱必填')
-  if (!Number.isInteger(e.headcount) || e.headcount < 1) errors.push('招募人數需為正整數')
-  if (e.stages.length === 0) errors.push('至少需要一個狀態')
-  const nameField = e.formFields.find((f) => f.key === 'name')
-  const emailField = e.formFields.find((f) => f.key === 'email')
-  if (!nameField?.required || nameField.type !== 'text') errors.push('報名表需包含必填的 name（短文字）欄位')
-  if (!emailField?.required || emailField.type !== 'email') errors.push('報名表需包含必填的 email（Email）欄位')
-  for (const d of duplicates(e.transitions.map((t) => `${t.from}→${t.to}`))) errors.push(`狀態切換重複：${d}`)
-  for (const d of duplicates(e.formFields.map((f) => f.key))) errors.push(`欄位 key 重複：${d}`)
-  for (const d of duplicates(e.stages.map((s) => s.id))) errors.push(`狀態 id 重複：${d}`)
-  for (const f of e.formFields) {
-    if (!OPTION_TYPES.includes(f.type)) continue
-    const options = f.options ?? []
-    if (options.length === 0) errors.push(`「${f.label}」需至少一個選項`)
-    for (const d of new Set(duplicates(options))) errors.push(`「${f.label}」選項重複：${d}`)
+  if (!e.title.trim()) add('事件名稱必填', { kind: 'field', name: 'title' })
+  if (!Number.isInteger(e.headcount) || e.headcount < 1) add('招募人數需為正整數', { kind: 'field', name: 'headcount' })
+  if (e.stages.length === 0) add('至少需要一個狀態')
+  const nameIndex = e.formFields.findIndex((f) => f.key === 'name')
+  const emailIndex = e.formFields.findIndex((f) => f.key === 'email')
+  const nameField = e.formFields[nameIndex]
+  const emailField = e.formFields[emailIndex]
+  const fieldAt = (i: number): IssueTarget | undefined => (i >= 0 ? { kind: 'formField', index: i } : undefined)
+  if (!nameField?.required || nameField.type !== 'text') add('報名表需包含必填的 name（短文字）欄位', fieldAt(nameIndex))
+  if (!emailField?.required || emailField.type !== 'email') add('報名表需包含必填的 email（Email）欄位', fieldAt(emailIndex))
+  for (const d of duplicates(e.transitions.map((t) => `${t.from}→${t.to}`))) {
+    add(`狀態切換重複：${d}`, { kind: 'transition', id: e.transitions.filter((t) => `${t.from}→${t.to}` === d).at(-1)!.id })
   }
+  for (const d of duplicates(e.formFields.map((f) => f.key))) add(`欄位 key 重複：${d}`, fieldAt(e.formFields.map((f) => f.key).lastIndexOf(d)))
+  for (const d of duplicates(e.stages.map((s) => s.id))) add(`狀態 id 重複：${d}`)
+  e.formFields.forEach((f, i) => {
+    if (!OPTION_TYPES.includes(f.type)) return
+    const options = f.options ?? []
+    if (options.length === 0) add(`「${f.label}」需至少一個選項`, fieldAt(i))
+    for (const d of new Set(duplicates(options))) add(`「${f.label}」選項重複：${d}`, fieldAt(i))
+  })
   for (const s of e.stages) {
-    if (!s.name.trim()) errors.push('狀態名稱不可空白')
+    if (!s.name.trim()) add('狀態名稱不可空白', { kind: 'stage', id: s.id })
     for (const c of s.criteria) {
-      if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) errors.push(`「${s.name}」打分項目設定不正確`)
+      if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) add(`「${s.name}」打分項目設定不正確`, { kind: 'stage', id: s.id })
     }
   }
   for (const t of e.transitions) {
-    if (!stageIds.has(t.from) || !stageIds.has(t.to)) errors.push('狀態切換指向不存在的狀態')
-    else if (t.from === t.to) errors.push('狀態切換的起訖不可相同')
+    const target: IssueTarget = { kind: 'transition', id: t.id }
+    if (!stageIds.has(t.from) || !stageIds.has(t.to)) add('狀態切換指向不存在的狀態', target)
+    else if (t.from === t.to) add('狀態切換的起訖不可相同', target)
     for (const a of t.actions) {
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
-      if (to.length === 0) errors.push('寄信動作缺少收件人')
-      else if (!to.every((addr) => EMAIL.test(addr))) errors.push('寄信動作的收件人 Email 格式不正確')
+      if (to.length === 0) add('寄信動作缺少收件人', target)
+      else if (!to.every((addr) => EMAIL.test(addr))) add('寄信動作的收件人 Email 格式不正確', target)
     }
   }
-  return errors
+  return issues
+}
+
+/** Returns human-readable config problems; empty array means valid. */
+export function validateEventConfig(e: EventInput): string[] {
+  return eventConfigIssues(e).map((i) => i.message)
 }

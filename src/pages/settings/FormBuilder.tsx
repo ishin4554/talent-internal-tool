@@ -24,7 +24,7 @@ function nextKey(fields: FormField[]): string {
   return `q${n}`
 }
 
-export function FormBuilder({ draft, patch }: { draft: EventInput; patch: Patch }) {
+export function FormBuilder({ draft, patch, errorRows }: { draft: EventInput; patch: Patch; errorRows?: ReadonlyMap<number, string> }) {
   const set = (i: number, f: FormField) => patch({ formFields: replaceAt(draft.formFields, i, f) })
   return (
     <section className="settings-sec">
@@ -34,7 +34,7 @@ export function FormBuilder({ draft, patch }: { draft: EventInput; patch: Patch 
       </p>
       <div className="form-fields">
         {draft.formFields.map((f, i) => (
-          <FieldRow key={i} field={f} onChange={(next) => set(i, next)} onRemove={() => patch({ formFields: draft.formFields.filter((_, j) => j !== i) })} />
+          <FieldRow key={i} field={f} error={errorRows?.get(i)} onChange={(next) => set(i, next)} onRemove={() => patch({ formFields: draft.formFields.filter((_, j) => j !== i) })} />
         ))}
       </div>
       <button className="btn" onClick={() => patch({ formFields: [...draft.formFields, { key: nextKey(draft.formFields), label: '新問題', type: 'text', required: false }] })}>
@@ -44,10 +44,10 @@ export function FormBuilder({ draft, patch }: { draft: EventInput; patch: Patch 
   )
 }
 
-function FieldRow({ field: f, onChange, onRemove }: { field: FormField; onChange: (f: FormField) => void; onRemove: () => void }) {
+function FieldRow({ field: f, error, onChange, onRemove }: { field: FormField; error?: string; onChange: (f: FormField) => void; onRemove: () => void }) {
   const isSection = f.type === 'section'
   return (
-    <div className={`row form-field-row${isSection ? ' is-section' : ''}`}>
+    <div className={`row form-field-row${isSection ? ' is-section' : ''}${error ? ' has-error' : ''}`} tabIndex={error ? -1 : undefined}>
       <input aria-label={isSection ? '區段標題' : '欄位名稱'} value={f.label} onChange={(e) => onChange({ ...f, label: e.target.value })} />
       <input aria-label="key" className="key" value={f.key} disabled={f.system} onChange={(e) => onChange({ ...f, key: e.target.value })} />
       <select aria-label="類型" value={f.type} disabled={f.system} onChange={(e) => onChange(changeFieldType(f, e.target.value as FieldType))}>
@@ -74,6 +74,7 @@ function FieldRow({ field: f, onChange, onRemove }: { field: FormField; onChange
         value={f.description ?? ''}
         onChange={(e) => onChange({ ...f, description: e.target.value || undefined })}
       />
+      {error && <p className="field-error">{error}</p>}
       {OPTION_TYPES.includes(f.type) && (
         <OptionsInput key={`${f.key}-${f.type}`} options={f.options ?? []} onCommit={(options) => onChange({ ...f, options })} />
       )}
