@@ -5,9 +5,11 @@ import { eventConfigIssues } from '../../../shared/eventConfig.ts'
 import { api, ApiError, type CandidateRow, type EventWithRole } from '../../api.ts'
 import { useSession } from '../../auth.tsx'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
+import { DuplicateEventButton } from '../../components/DuplicateEventButton.tsx'
 import { isDraftDirty } from '../../settingsDraft.ts'
 import { BasicInfo } from './BasicInfo.tsx'
 import { FormBuilder } from './FormBuilder.tsx'
+import { lockedKeys } from './form/formOps.ts'
 import { issueIndex } from './issues.ts'
 import { WorkflowEditor } from './workflow/WorkflowEditor.tsx'
 
@@ -33,7 +35,7 @@ function revealFirstError() {
 }
 
 export function EventSettings({ event, candidates, onSaved }: Props) {
-  const { refresh } = useSession()
+  const { user, refresh } = useSession()
   const [baseline, setBaseline] = useState<EventInput>(() => toInput(event))
   const [draft, setDraft] = useState<EventInput>(baseline)
   const [attempted, setAttempted] = useState(false)
@@ -44,6 +46,8 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
   // After the first failed save, problems update live so a fixed field clears its mark right away.
   const issues: ConfigIssue[] = useMemo(() => (attempted ? eventConfigIssues(draft) : []), [attempted, draft])
   const marks = useMemo(() => issueIndex(issues), [issues])
+  const hasApplicants = candidates.length > 0 || (event.candidateCount ?? 0) > 0
+  const frozenKeys = useMemo(() => lockedKeys(hasApplicants, baseline.formFields), [hasApplicants, baseline])
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
 
@@ -86,9 +90,19 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
 
   return (
     <div className="settings">
+      {user.isAdmin && (
+        <div className="settings-toolbar">
+          <span className="muted">想用同樣的設定開新的招募？</span>
+          <DuplicateEventButton
+            eventId={event.id}
+            title={event.title}
+            note={dirty ? '目前還沒儲存的修改不會被複製；複製完離開這頁時會再問你要不要放棄這些修改。' : undefined}
+          />
+        </div>
+      )}
       <BasicInfo draft={draft} patch={patch} errors={marks.fields} />
       <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} />
-      <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} />
+      <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} lockedKeys={frozenKeys} />
       <div className="save-bar">
         {messages.length > 0 && (
           <ul className="error" role="alert">{messages.map((m, i) => <li key={`${i}-${m}`}>{m}</li>)}</ul>

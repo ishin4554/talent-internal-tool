@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { type ReactNode, useEffect, useRef } from 'react'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api.ts'
 import { useSession } from '../auth.tsx'
 import { useAsync } from '../useAsync.ts'
@@ -7,7 +7,14 @@ import { useAsync } from '../useAsync.ts'
 export function Shell({ children }: { children: ReactNode }) {
   const { user, refresh } = useSession()
   const navigate = useNavigate()
-  const { data: events } = useAsync(() => api.events(), [])
+  const { data: events, reload } = useAsync(() => api.events(), [])
+  const { pathname } = useLocation()
+  // Reload (without clearing) on navigation, so a new / copied / renamed event shows up in the rail.
+  const mounted = useRef(false)
+  useEffect(() => {
+    if (mounted.current) void reload()
+    mounted.current = true
+  }, [pathname, reload])
 
   async function logout() {
     await api.logout()

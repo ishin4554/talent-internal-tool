@@ -8,12 +8,15 @@ export interface ConfirmOptions {
 }
 
 interface Props extends ConfirmOptions {
+  /** Extra content under the message (details, options). */
+  children?: ReactNode
+  confirmDisabled?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
 /** In-page confirmation for hard-to-undo actions. Focus starts on cancel so Enter never confirms by accident. */
-export function ConfirmDialog({ message, confirmLabel, cancelLabel = '取消', danger = false, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({ message, confirmLabel, cancelLabel = '取消', danger = false, children, confirmDisabled = false, onConfirm, onCancel }: Props) {
   const cancelRef = useRef<HTMLButtonElement>(null)
   useEffect(() => cancelRef.current?.focus(), [])
 
@@ -27,7 +30,7 @@ export function ConfirmDialog({ message, confirmLabel, cancelLabel = '取消', d
     }
     if (e.key !== 'Tab') return
     // Keep focus inside the box while it is open.
-    const buttons = [...(boxRef.current?.querySelectorAll('button') ?? [])]
+    const buttons = [...(boxRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? [])]
     const first = buttons[0]
     const last = buttons.at(-1)
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus() }
@@ -38,9 +41,10 @@ export function ConfirmDialog({ message, confirmLabel, cancelLabel = '取消', d
     <div className="confirm-backdrop" onKeyDown={onKeyDown} onMouseDown={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
       <div ref={boxRef} className="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirm-message">
         <p id="confirm-message">{message}</p>
+        {children}
         <div className="confirm-actions">
           <button ref={cancelRef} type="button" className="btn" onClick={onCancel}>{cancelLabel}</button>
-          <button type="button" className={`btn ${danger ? 'danger-solid' : 'primary'}`} onClick={onConfirm}>{confirmLabel}</button>
+          <button type="button" className={`btn ${danger ? 'danger-solid' : 'primary'}`} onClick={onConfirm} disabled={confirmDisabled}>{confirmLabel}</button>
         </div>
       </div>
     </div>
