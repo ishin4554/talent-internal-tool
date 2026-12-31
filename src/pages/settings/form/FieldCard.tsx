@@ -17,12 +17,15 @@ export interface CardDrag {
 interface Props {
   field: FormField
   index: number
+  /** Question number as respondents see it; null for section headings. */
+  number: number | null
   total: number
   active: boolean
   error?: string
   keyLocked: boolean
   drag: CardDrag
   onActivate: () => void
+  onCollapse: () => void
   onChange: (f: FormField) => void
   onMove: (dir: -1 | 1) => void
   onDuplicate: () => void
@@ -31,9 +34,14 @@ interface Props {
 }
 
 export function FieldCard(props: Props) {
-  const { field: f, index, total, active, error, drag, onActivate, onMove } = props
+  const { field: f, index, number, total, active, error, drag, onActivate, onCollapse, onMove } = props
   const isSection = f.type === 'section'
   const onKeyDown = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (e.key === 'Escape' && active) {
+      e.preventDefault()
+      onCollapse()
+      return
+    }
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
     e.preventDefault()
     onMove(e.key === 'ArrowUp' ? -1 : 1)
@@ -50,17 +58,16 @@ export function FieldCard(props: Props) {
   return (
     <li className={className} data-label={f.label} tabIndex={error ? -1 : undefined} onKeyDown={onKeyDown} onDragOver={drag.onDragOver} onDrop={drag.onDrop}>
       <div className="fb-card-bar">
+        {/* Mouse-only affordance; keyboard and screen-reader users reorder with the buttons or Alt+Arrow. */}
         <span
-          role="button"
-          tabIndex={-1}
+          aria-hidden="true"
           className="fb-handle"
           draggable
-          aria-label={`拖拉排序：${f.label}`}
           title="拖拉調整順序"
           onDragStart={drag.onHandleDragStart}
           onDragEnd={drag.onDragEnd}
         >⠿</span>
-        <span className="fb-pos">第 {index + 1} 題</span>
+        <span className="fb-pos">{number === null ? '區段' : `第 ${number} 題`}</span>
         <span className="fb-bar-actions">
           <button type="button" className="icon-btn" aria-label={`上移「${f.label}」`} title="上移（Alt＋↑）" disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
           <button type="button" className="icon-btn" aria-label={`下移「${f.label}」`} title="下移（Alt＋↓）" disabled={index === total - 1} onClick={() => onMove(1)}>↓</button>
@@ -129,6 +136,7 @@ function CardEditor({ field: f, error, keyLocked, onChange, onDuplicate, onRemov
           <>
             <button type="button" className="link-btn" onClick={onDuplicate}>複製</button>
             <button type="button" className="link-btn danger" onClick={onRemove}>刪除</button>
+            {!isSection && <span className="fb-divider" aria-hidden="true" />}
           </>
         )}
         {f.type === 'checkboxes' && (

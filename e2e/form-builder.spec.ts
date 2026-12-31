@@ -46,12 +46,17 @@ async function editForm(page: Page, id: string) {
   await expect(active(page).getByRole('button', { name: '刪除' })).toHaveCount(0)
   await expect(active(page).getByRole('button', { name: '複製' })).toHaveCount(0)
   await expect(active(page).getByLabel('題型')).toBeDisabled()
+  // Section headings are not numbered, so question numbers match the public form
+  await expect(card(page, '報名表單').locator('.fb-pos')).toHaveText('區段')
+  await expect(card(page, FB).locator('.fb-pos')).toHaveText('第 3 題')
+  await page.keyboard.press('Escape')
+  await expect(active(page)).toHaveCount(0)
   await pause(page)
 
   // 1. Drag Facebook above Email (system fields can move too)
   const before = await order(page)
   expect(before.slice(0, 4)).toEqual(['妳／你的名字是？', 'Email', '報名表單', FB])
-  await card(page, FB).getByRole('button', { name: `拖拉排序：${FB}` }).dragTo(card(page, 'Email'), { targetPosition: { x: 40, y: 4 } })
+  await card(page, FB).locator('.fb-handle').dragTo(card(page, 'Email'), { targetPosition: { x: 40, y: 4 } })
   await expect.poll(() => order(page).then((o) => o.slice(0, 4))).toEqual(['妳／你的名字是？', FB, 'Email', '報名表單'])
   await pause(page, 1000)
 
@@ -60,7 +65,7 @@ async function editForm(page: Page, id: string) {
   await active(page).getByLabel('題目', { exact: true }).focus()
   await page.keyboard.press('Alt+ArrowUp')
   await expect.poll(async () => (await order(page)).indexOf(WHY)).toBe(before.indexOf(WHY) - 1)
-  await expect(page.locator('[aria-live="polite"]')).toContainText(`已移到第 ${before.indexOf(WHY)} 題`)
+  await expect(page.locator('[aria-live="polite"]')).toContainText(`已移到第 ${before.indexOf(WHY)} 個位置`)
   await page.keyboard.press('Alt+ArrowUp')
   await expect.poll(async () => (await order(page)).indexOf(WHY)).toBe(before.indexOf(WHY) - 2)
   await expect(active(page)).toHaveAttribute('data-label', WHY)

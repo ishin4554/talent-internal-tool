@@ -18,6 +18,15 @@ type Drop = { index: number; edge: 'before' | 'after' }
 type FocusRequest = { index: number; label: string | null }
 
 const NO_LOCKS: ReadonlySet<string> = new Set()
+const UNDO_MS = 10_000
+
+/** Numbers questions the way the public form reads them; section headings get null. */
+function questionNumbers(fields: readonly FormField[]): (number | null)[] {
+  return fields.reduce<{ n: number; out: (number | null)[] }>(
+    (acc, f) => (f.type === 'section' ? { ...acc, out: [...acc.out, null] } : { n: acc.n + 1, out: [...acc.out, acc.n + 1] }),
+    { n: 0, out: [] },
+  ).out
+}
 
 export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: Props) {
   const fields = draft.formFields
@@ -37,6 +46,12 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
     setFocusReq(null)
   }, [focusReq])
 
+  useEffect(() => {
+    if (!removed) return
+    const timer = setTimeout(() => setRemoved(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [removed])
+
   const setFields = (formFields: FormField[]) => patch({ formFields })
 
   function move(from: number, to: number, keepFocus: boolean) {
@@ -46,7 +61,7 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
     // Move buttons carry the old position's label text; the card keeps its label, so the same name still matches.
     setFields(next)
     setActive((a) => followIndex(a, from, to))
-    setAnnounce(`「${fields[from].label}」已移到第 ${to + 1} 題`)
+    setAnnounce(`「${fields[from].label}」已移到第 ${to + 1} 個位置`)
     if (keepFocus) setFocusReq({ index: to, label })
   }
 
@@ -115,6 +130,8 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
     },
   })
 
+  const numbers = questionNumbers(fields)
+
   return (
     <section className="settings-sec fb">
       <h2>報名表</h2>
@@ -127,6 +144,7 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
             key={i}
             field={f}
             index={i}
+            number={numbers[i]}
             total={fields.length}
             active={active === i}
             error={errorRows?.get(i)}
@@ -134,6 +152,10 @@ export function FormBuilder({ draft, patch, errorRows, lockedKeys = NO_LOCKS }: 
             drag={dragFor(i)}
             onActivate={() => {
               setActive(i)
+              setFocusReq({ index: i, label: null })
+            }}
+            onCollapse={() => {
+              setActive(null)
               setFocusReq({ index: i, label: null })
             }}
             onChange={(next) => setFields(fields.map((x, j) => (j === i ? next : x)))}
