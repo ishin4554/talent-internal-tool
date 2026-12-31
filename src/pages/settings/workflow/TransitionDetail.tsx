@@ -42,6 +42,7 @@ export function TransitionDetail({ flow, transition: t, onChange, onSelect }: Pr
       </div>
 
       <h4>切換時寄信</h4>
+      <p className="muted small">信件不會立即寄出，會先進「待寄信件」等你確認。</p>
       <p className="muted small">
         可用 {'{{name}}'}、{'{{email}}'}、{'{{event}}'}、{'{{role}}'}、{'{{from}}'}、{'{{to}}'}，或報名表欄位 key（例如 {'{{track}}'}）。
       </p>

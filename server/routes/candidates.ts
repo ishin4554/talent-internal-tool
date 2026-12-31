@@ -2,7 +2,6 @@ import { canOperate } from '../../shared/permissions.ts'
 import { validateScore } from '../../shared/scoring.ts'
 import { allowedTargets, moveCandidate } from '../../shared/workflow.ts'
 import { candidateFor } from '../access.ts'
-import { deliver } from '../delivery.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { moveSchema, scoreSchema } from '../schemas.ts'
 
@@ -39,9 +38,8 @@ export const candidateRoutes = router()
       result.value.emails.map((e) => ({ ...e, eventId: event.id, candidateId: candidate.id })),
     )
     if (!queued) return fail(c, 409, STALE)
-    // Delivery happens after commit: a mail failure never rolls back the stage change, it is recorded instead.
-    const emails = await deliver(c.get('mailer'), queued, repo.saveEmail)
-    return ok(c, { candidate: result.value.candidate, emails })
+    // Nothing is sent here: emails wait as pending until an operator confirms them in the review area (/api/outbox).
+    return ok(c, { candidate: result.value.candidate, emails: queued })
   })
   .put('/:id/scores', async (c) => {
     const input = await body(c, scoreSchema)

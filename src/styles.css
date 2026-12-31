@@ -237,3 +237,23 @@ textarea { width: 100%; resize: vertical; }
   .event-row { grid-template-columns: 1fr; gap: 2px; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* pending mail review */
+.mail-pending { color: var(--ink-2); font-weight: 600; }
+.mail-cancelled { text-decoration: line-through; }
+.pending-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; }
+.pending-toolbar label { display: flex; align-items: center; gap: 6px; }
+.pending-mail { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; margin-bottom: 12px; background: #fff; }
+.pending-mail.is-failed { border-color: var(--signal); }
+.pending-head { display: flex; align-items: center; gap: 8px; }
+.pending-head .mail-status { margin-left: auto; float: none; }
+.pending-meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 8px 0; }
+.pending-meta dt { color: var(--muted); }
+.pending-meta dd { margin: 0; }
+.inline-link { padding: 0; text-decoration: underline; }
+.pending-body { white-space: pre-wrap; font-family: inherit; background: var(--sand); padding: 8px 10px; border-radius: 4px; margin: 8px 0; }
+.pending-edit { display: grid; gap: 8px; margin: 8px 0; }
+.pending-edit label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.pending-edit input { width: 100%; }
+.pending-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tab-count { margin-left: 4px; font-size: 0.75rem; background: var(--signal); color: #fff; border-radius: 9px; padding: 0 6px; }

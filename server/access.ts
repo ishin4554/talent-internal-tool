@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { canOperate, canScore, canView } from '../shared/permissions.ts'
-import type { Candidate, EventRole, RecruitEvent } from '../shared/types.ts'
+import type { Candidate, EventRole, OutboxEmail, RecruitEvent } from '../shared/types.ts'
 import { type Env, HttpError } from './http.ts'
 
 type Need = 'view' | 'operate' | 'score'
@@ -31,4 +31,11 @@ export function redactFor<E extends RecruitEvent>(event: E, role: EventRole | nu
 
 export function requireAdmin(c: Context<Env>) {
   if (!c.get('user').isAdmin) throw new HttpError(403, '僅限管理員')
+}
+
+/** Outbox emails (bodies, recipients) are operator-only. */
+export async function emailFor(c: Context<Env>, emailId: string): Promise<{ event: RecruitEvent; mail: OutboxEmail }> {
+  const mail = await c.get('repo').findEmail(emailId)
+  if (!mail) throw new HttpError(404, '找不到信件')
+  return { event: await eventFor(c, mail.eventId, 'operate'), mail }
 }

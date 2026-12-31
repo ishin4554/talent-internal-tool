@@ -1,9 +1,11 @@
 import { NavLink, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api.ts'
 import { CandidatePanel } from '../components/CandidatePanel.tsx'
+import { reviewQueue } from '../outboxReview.ts'
 import { useAsync } from '../useAsync.ts'
 import { CandidateList } from './CandidateList.tsx'
 import { OutboxPage } from './Outbox.tsx'
+import { PendingMailPage } from './PendingMail.tsx'
 import { PipelineBoard } from './PipelineBoard.tsx'
 import { EventSettings } from './settings/EventSettings.tsx'
 
@@ -14,6 +16,13 @@ export function EventPage() {
   const candQ = useAsync(() => api.candidates(eventId), [eventId])
   const event = eventQ.data
   const selected = params.get('c')
+  const isOperator = event?.role === 'operator'
+  // Pending count for the tab badge; only operators may read the outbox.
+  const outboxQ = useAsync(() => (isOperator ? api.outbox(eventId) : Promise.resolve([])), [eventId, isOperator])
+  const waiting = outboxQ.data ? reviewQueue(outboxQ.data).items.length : 0
+  const reloadCandidates = async () => {
+    await Promise.all([candQ.reload(), outboxQ.reload()])
+  }
 
   const select = (id: string | null) => {
     const next = new URLSearchParams(params)
@@ -27,7 +36,7 @@ export function EventPage() {
   const canOperate = event.role === 'operator'
   const base = `/events/${event.id}`
   const applyUrl = `${window.location.origin}/apply/${event.id}`
-  const shared = { event, candidates: candQ.data ?? [], onSelect: select, reload: candQ.reload, canOperate }
+  const shared = { event, candidates: candQ.data ?? [], onSelect: select, reload: reloadCandidates, canOperate }
 
   return (
     <section className="page event-page">
@@ -47,6 +56,11 @@ export function EventPage() {
         <NavLink end to={base}>Pipeline</NavLink>
         <NavLink to={`${base}/list`}>名單</NavLink>
         {canOperate && <NavLink to={`${base}/settings`}>設定</NavLink>}
+        {canOperate && (
+          <NavLink to={`${base}/pending`}>
+            待寄信件{waiting > 0 && <span className="tab-count" aria-label={`${waiting} 封待處理`}>{waiting}</span>}
+          </NavLink>
+        )}
         {canOperate && <NavLink to={`${base}/outbox`}>寄信紀錄</NavLink>}
       </nav>
       <Routes>
@@ -54,6 +68,9 @@ export function EventPage() {
         <Route path="list" element={<CandidateList {...shared} />} />
         {canOperate && (
           <Route path="settings" element={<EventSettings key={event.id} event={event} onSaved={eventQ.reload} candidates={candQ.data ?? []} />} />
+        )}
+        {canOperate && (
+          <Route path="pending" element={<PendingMailPage event={event} candidates={candQ.data ?? []} onSelect={select} onChanged={outboxQ.reload} />} />
         )}
         {canOperate && <Route path="outbox" element={<OutboxPage eventId={event.id} />} />}
       </Routes>
@@ -64,7 +81,7 @@ export function EventPage() {
           event={event}
           canOperate={canOperate}
           onClose={() => select(null)}
-          onChanged={candQ.reload}
+          onChanged={reloadCandidates}
         />
       )}
     </section>

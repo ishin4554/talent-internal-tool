@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { type CollectionReference, type DocumentData, FieldValue, type Firestore, type Query } from '@google-cloud/firestore'
-import type { Candidate, EventPermission, EventRole, OutboxEmail, RecruitEvent, Score, User } from '../shared/types.ts'
+import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
 import {
   byAdminThenEmail, EmailTakenError, isoNow, type LoginCode, type NewEmail, type Repo, type RepoOptions, SESSION_TTL_MS,
 } from './repo.ts'
@@ -261,6 +261,22 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       await outbox.doc(mail.id).update({ data: JSON.stringify(mail) })
       return mail
     },
+    async findEmail(id) {
+      const r = ref(outbox, id)
+      return r ? parse<OutboxEmail>((await r.get()).data()) : null
+    },
+    async claimEmail(id) {
+      const r = ref(outbox, id)
+      if (!r) return null
+      return fs.runTransaction(async (t) => {
+        const mail = parse<OutboxEmail>((await t.get(r)).data())
+        if (!mail || !REVIEWABLE.includes(mail.status)) return null
+        const claimed: OutboxEmail = { ...mail, status: 'sending' }
+        t.update(r, { data: JSON.stringify(claimed) })
+        return claimed
+      })
+    },
+    deleteEmail: async (id) => void (await ref(outbox, id)?.delete()),
     outboxForEvent: async (eventId) =>
       (await outbox.where('eventId', '==', eventId).orderBy('createdAt', 'desc').get()).docs.map((d) => parse<OutboxEmail>(d.data())!),
     outboxForCandidate: async (candidateId) =>

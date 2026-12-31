@@ -91,6 +91,10 @@ export interface Repo {
   // outbox
   insertEmail(e: NewEmail): Promise<OutboxEmail>
   saveEmail(mail: OutboxEmail): Promise<OutboxEmail>
+  findEmail(id: string): Promise<OutboxEmail | null>
+  /** Atomically move a pending / failed email to `sending`; null if it is gone or in any other status (no double send). */
+  claimEmail(id: string): Promise<OutboxEmail | null>
+  deleteEmail(id: string): Promise<void>
   outboxForEvent(eventId: string): Promise<OutboxEmail[]>
   outboxForCandidate(candidateId: string): Promise<OutboxEmail[]>
 }

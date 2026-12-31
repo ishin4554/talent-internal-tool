@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { EventInput } from '../shared/eventConfig.ts'
-import type { Candidate, EventPermission, EventRole, OutboxEmail, RecruitEvent, Score, User } from '../shared/types.ts'
+import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
 import type { Db } from './db.ts'
 import {
   EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, type Repo, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
@@ -40,6 +40,11 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
     return c
   }
   const findCandidate = (id: string) => parse<Candidate>(db.prepare('SELECT data FROM candidates WHERE id = ?').get(id))
+  const findEmail = (id: string) => parse<OutboxEmail>(db.prepare('SELECT data FROM outbox WHERE id = ?').get(id))
+  const saveEmail = (mail: OutboxEmail) => {
+    db.prepare('UPDATE outbox SET data = ? WHERE id = ?').run(JSON.stringify(mail), mail.id)
+    return mail
+  }
 
   return {
     now,
@@ -200,10 +205,14 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
 
     // outbox
     insertEmail: async (e) => insertEmail(e),
-    async saveEmail(mail) {
-      db.prepare('UPDATE outbox SET data = ? WHERE id = ?').run(JSON.stringify(mail), mail.id)
-      return mail
-    },
+    saveEmail: async (mail) => saveEmail(mail),
+    findEmail: async (id) => findEmail(id),
+    claimEmail: async (id) =>
+      tx(() => {
+        const mail = findEmail(id)
+        return mail && REVIEWABLE.includes(mail.status) ? saveEmail({ ...mail, status: 'sending' }) : null
+      }),
+    deleteEmail: async (id) => void db.prepare('DELETE FROM outbox WHERE id = ?').run(id),
     outboxForEvent: async (eventId) =>
       db.prepare('SELECT data FROM outbox WHERE event_id = ? ORDER BY created_at DESC').all(eventId).map((r) => parse<OutboxEmail>(r)!),
     outboxForCandidate: async (candidateId) =>

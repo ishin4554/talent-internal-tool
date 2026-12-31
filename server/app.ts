@@ -10,6 +10,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { authRoutes, meRoutes, SESSION_COOKIE } from './routes/auth.ts'
 import { candidateRoutes } from './routes/candidates.ts'
 import { eventRoutes } from './routes/events.ts'
+import { outboxRoutes } from './routes/outbox.ts'
 import { publicRoutes } from './routes/public.ts'
 
 export interface AppOptions {
@@ -57,6 +58,7 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
   authed.route('/admin', adminRoutes)
   authed.route('/events', eventRoutes)
   authed.route('/candidates', candidateRoutes)
+  authed.route('/outbox', outboxRoutes)
 
   app.use('/api/*', bodyLimit({ maxSize: 256 * 1024, onError: (c) => fail(c, 413, '送出的內容太大') }))
   const TEN_MIN = 10 * 60 * 1000

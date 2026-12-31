@@ -76,7 +76,7 @@ export function WorkflowCanvas({ flow, selected, counts, onSelect }: Props) {
               style={{ left: e.label.x, top: e.label.y }}
               aria-label={`${name.get(e.transition.from)} → ${name.get(e.transition.to)}`}
               aria-pressed={isSel(selected, 'transition', e.transition.id)}
-              title={mails > 0 ? `切換時寄 ${mails} 封信` : '切換時不寄信'}
+              title={mails > 0 ? `切換時產生 ${mails} 封待寄信` : '切換時不寄信'}
               onClick={() => onSelect({ kind: 'transition', id: e.transition.id })}
             >
               {mails > 0 ? `${mails} 封信` : ''}

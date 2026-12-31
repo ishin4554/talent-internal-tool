@@ -46,6 +46,11 @@ export const eventSchema = z.object({
 })
 
 export const applySchema = z.object({ answers: z.record(z.string(), z.unknown()) })
+const emailList = text(500)
+  .min(1)
+  .refine((v) => v.split(',').map((s) => s.trim()).every((s) => z.email().safeParse(s).success), '收件人格式不正確')
+export const outboxEditSchema = z.object({ to: emailList, subject: text(200).min(1), body: text(10000) })
+export const outboxSendSchema = z.object({ ids: z.array(id).min(1).max(200) })
 export const moveSchema = z.object({ toStageId: id, expectedStageId: id.optional() })
 export const scoreSchema = z.object({
   stageId: id,

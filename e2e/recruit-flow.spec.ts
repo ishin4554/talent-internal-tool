@@ -79,7 +79,7 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await expect(page.getByText('周子晴 已移到「書審」')).toBeVisible()
   await pause(page)
 
-  // 4. Detail panel: score 書審, move to 面試 (triggers invitation email)
+  // 4. Detail panel: score 書審, move to 面試 (queues invitation email)
   await page.locator('.lane[data-stage="書審"]').getByRole('button', { name: /周子晴/ }).click()
   const panel = page.getByRole('dialog', { name: '人選詳細資料' })
   await expect(panel.getByRole('heading', { name: '周子晴' })).toBeVisible()
@@ -88,9 +88,13 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await panel.getByRole('button', { name: '送出評分' }).click()
   await expect(panel.getByText('已儲存評分')).toBeVisible()
   await pause(page)
+  const mailsBeforeMove = mailCount()
   await panel.getByRole('button', { name: /^面試/ }).click()
-  await expect(panel.getByText('1 封信僅記錄（未設定寄信服務）')).toBeVisible()
+  // Nothing is sent yet: the invitation waits in the review area.
+  await expect(panel.getByText('1 封信待寄出，請到「待寄信件」確認後寄出')).toBeVisible()
   await expect(panel.getByText('第九屆引水人招募｜面試邀請')).toBeVisible()
+  await expect(page.getByRole('link', { name: /待寄信件/ })).toContainText('1')
+  expect(mailCount()).toBe(mailsBeforeMove)
   await pause(page, 1000)
   await page.keyboard.press('Escape')
 
@@ -122,13 +126,31 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await expect(page.getByText('設定已儲存')).toBeVisible()
   await pause(page)
 
-  // 7. Outbox
+  // 7. Pending mail review: edit the invitation, then send the selected mail
+  await page.getByRole('link', { name: /待寄信件/ }).click()
+  const pending = page.getByRole('article', { name: '信件：第九屆引水人招募｜面試邀請' })
+  await expect(pending.getByText('tzuching@example.com')).toBeVisible()
+  await expect(pending.getByRole('button', { name: '周子晴' })).toBeVisible()
+  await pending.getByRole('button', { name: '編輯' }).click()
+  await pending.getByLabel('內文').fill('子晴你好，邀請你參加面試。')
+  await pending.getByRole('button', { name: '儲存修改' }).click()
+  await expect(pending.getByText('子晴你好，邀請你參加面試。')).toBeVisible()
+  await pause(page)
+  expect(mailCount()).toBe(mailsBeforeMove)
+  await pending.getByRole('checkbox').check()
+  await page.getByRole('button', { name: '寄出選取的 1 封' }).click()
+  await expect(page.getByText('1 封信僅記錄（未設定寄信服務）')).toBeVisible()
+  await expect(page.getByText('沒有待寄出的信件。')).toBeVisible()
+  expect(mailCount()).toBe(mailsBeforeMove + 1)
+  await pause(page)
+
+  // 8. Outbox
   await page.getByRole('link', { name: '寄信紀錄' }).click()
   await expect(page.getByText('寄給 tzuching@example.com')).toBeVisible()
   await expect(page.getByText('僅記錄（未設定寄信服務）').first()).toBeVisible()
   await pause(page)
 
-  // 8. Admin: add a new interviewer as scorer
+  // 9. Admin: add a new interviewer as scorer
   await page.getByRole('link', { name: '權限管理' }).click()
   await page.getByPlaceholder('姓名').fill('面試官 Leo')
   await page.getByPlaceholder('Email').fill('leo@mentorship.org')
@@ -138,7 +160,7 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await pause(page)
   await logout(page)
 
-  // 9. Scorer: can score, cannot move or configure
+  // 10. Scorer: can score, cannot move or configure
   await login(page, 'leo@mentorship.org')
   await page.getByRole('link', { name: /第九屆引水人招募/ }).first().click()
   await expect(page.getByText('你只能打分')).toBeVisible()
