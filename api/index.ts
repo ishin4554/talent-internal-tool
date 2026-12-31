@@ -1,15 +1,14 @@
 import { waitUntil } from '@vercel/functions'
 import { createFirestore } from '../server/firestore.ts'
-import { createDisabledMailer, createSmtpMailer } from '../server/mailer.ts'
+import { createSmtpMailer } from '../server/mailer.ts'
 import { createFirestoreRepo } from '../server/repoFirestore.ts'
 import { createVercelApp, originalRequest, productionEnv } from '../server/vercel.ts'
 
 const env = productionEnv(process.env)
 const app = createVercelApp({
   repo: createFirestoreRepo(createFirestore(env.serviceAccount, env.databaseId)),
-  mailer: env.smtpUrl && env.mailFrom ? createSmtpMailer(env.smtpUrl, env.mailFrom) : createDisabledMailer(),
+  mailer: createSmtpMailer(env.smtpUrl, env.mailFrom),
   adminEmail: env.adminEmail,
-  fixedLogin: env.fixedLogin,
   waitUntil,
 })
 
