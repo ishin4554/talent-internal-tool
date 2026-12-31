@@ -3,7 +3,6 @@ import { bodyLimit } from 'hono/body-limit'
 import { getCookie } from 'hono/cookie'
 import { type Background, type Env, fail, HttpError } from './http.ts'
 import type { Mailer } from './mailer.ts'
-import type { FixedLogin } from './otp.ts'
 import { type ClientIp, rateLimit } from './rateLimit.ts'
 import type { Repo } from './repo.ts'
 import { adminRoutes } from './routes/admin.ts'
@@ -22,11 +21,9 @@ export interface AppOptions {
   clientIp?: ClientIp
   /** Awaited before handling requests, e.g. bootstrapping the first admin on a serverless cold start. */
   ready?: () => Promise<void>
-  /** Fixed code for one test email instead of mailing it. Production only until a mail provider is configured. */
-  fixedLogin?: FixedLogin
 }
 
-export function createApp(repo: Repo, { mailer, background = () => {}, clientIp, ready, fixedLogin }: AppOptions) {
+export function createApp(repo: Repo, { mailer, background = () => {}, clientIp, ready }: AppOptions) {
   const app = new Hono<Env>()
   const runInBackground: Background = (work) =>
     background(work.catch((err) => console.error('Background task failed:', err)))
@@ -36,7 +33,6 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
     c.set('repo', repo)
     c.set('mailer', mailer)
     c.set('background', runInBackground)
-    c.set('fixedLogin', fixedLogin)
     await next()
   })
 
