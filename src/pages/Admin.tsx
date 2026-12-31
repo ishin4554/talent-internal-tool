@@ -1,7 +1,8 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import type { EventRole } from '../../shared/types.ts'
 import { api, type AdminUser } from '../api.ts'
 import { useSession } from '../auth.tsx'
+import { useConfirm } from '../components/ConfirmDialog.tsx'
 import { useAsync } from '../useAsync.ts'
 
 export function AdminPage() {
@@ -9,15 +10,36 @@ export function AdminPage() {
   const users = useAsync(() => api.users(), [])
   const events = useAsync(() => api.events(), [])
   const [error, setError] = useState<string | null>(null)
+  /** Row that just saved, so its "已更新" note can fade after a moment. */
+  const [savedRow, setSavedRow] = useState<string | null>(null)
+  const { confirm, dialog } = useConfirm()
 
-  async function run(action: () => Promise<unknown>) {
+  useEffect(() => {
+    if (!savedRow) return
+    const timer = setTimeout(() => setSavedRow(null), 2500)
+    return () => clearTimeout(timer)
+  }, [savedRow])
+
+  async function run(action: () => Promise<unknown>, rowId?: string) {
     try {
       await action()
       setError(null)
       await Promise.all([users.reload(), refresh()])
+      if (rowId) setSavedRow(rowId)
     } catch (err) {
       setError(err instanceof Error ? err.message : '操作失敗')
     }
+  }
+
+  async function setAdmin(u: AdminUser, isAdmin: boolean) {
+    if (isAdmin) {
+      const ok = await confirm({
+        message: `把「${u.name}」設成管理員？管理員可以看到並修改所有招募事件，也能管理成員權限。`,
+        confirmLabel: '設成管理員',
+      })
+      if (!ok) return
+    }
+    await run(() => api.updateUser(u.id, { isAdmin }), u.id)
   }
 
   const roleOf = (u: AdminUser, eventId: string) => u.permissions.find((p) => p.eventId === eventId)?.role ?? ''
@@ -45,6 +67,7 @@ export function AdminPage() {
               <tr key={u.id}>
                 <td>
                   <strong>{u.name}</strong>
+                  <span className="row-saved small" role="status">{savedRow === u.id ? '已更新' : ''}</span>
                   <div className="muted small">{u.email}</div>
                 </td>
                 <td>
@@ -53,7 +76,7 @@ export function AdminPage() {
                     aria-label={`${u.name} 是管理員`}
                     checked={u.isAdmin}
                     disabled={u.id === me.id}
-                    onChange={(e) => run(() => api.updateUser(u.id, { isAdmin: e.target.checked }))}
+                    onChange={(e) => void setAdmin(u, e.target.checked)}
                   />
                 </td>
                 {events.data?.map((e) => (
@@ -64,7 +87,7 @@ export function AdminPage() {
                       <select
                         aria-label={`${u.name} 在 ${e.title} 的權限`}
                         value={roleOf(u, e.id)}
-                        onChange={(ev) => run(() => api.setPermission(u.id, e.id, (ev.target.value || null) as EventRole | null))}
+                        onChange={(ev) => run(() => api.setPermission(u.id, e.id, (ev.target.value || null) as EventRole | null), u.id)}
                       >
                         <option value="">無權限</option>
                         <option value="operator">可操作</option>
@@ -83,6 +106,7 @@ export function AdminPage() {
           </tbody>
         </table>
       </div>
+      {dialog}
     </section>
   )
 }

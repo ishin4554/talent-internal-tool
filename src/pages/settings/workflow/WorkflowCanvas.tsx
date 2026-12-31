@@ -7,12 +7,14 @@ interface Props {
   flow: Flow
   selected: Selection
   counts: Map<string, number>
+  errorStages: ReadonlySet<string>
+  errorTransitions: ReadonlySet<string>
   onSelect: (s: Selection) => void
 }
 
 const isSel = (sel: Selection, kind: 'stage' | 'transition', id: string) => sel?.kind === kind && sel.id === id
 
-export function WorkflowCanvas({ flow, selected, counts, onSelect }: Props) {
+export function WorkflowCanvas({ flow, selected, counts, errorStages, errorTransitions, onSelect }: Props) {
   const layout = layoutWorkflow(flow.stages, flow.transitions)
   const name = new Map(flow.stages.map((s) => [s.id, s.name || '（未命名）']))
   const first = layout.nodes[0]
@@ -52,7 +54,7 @@ export function WorkflowCanvas({ flow, selected, counts, onSelect }: Props) {
             <button
               key={n.stage.id}
               type="button"
-              className={`wf-node${isSel(selected, 'stage', n.stage.id) ? ' on' : ''}`}
+              className={`wf-node${isSel(selected, 'stage', n.stage.id) ? ' on' : ''}${errorStages.has(n.stage.id) ? ' has-error' : ''}`}
               style={{ left: n.x, top: n.y, width: NODE_W, height: NODE_H }}
               aria-label={`${name.get(n.stage.id)} 狀態`}
               aria-pressed={isSel(selected, 'stage', n.stage.id)}
@@ -72,7 +74,7 @@ export function WorkflowCanvas({ flow, selected, counts, onSelect }: Props) {
             <button
               key={e.transition.id}
               type="button"
-              className={`wf-chip${mails > 0 ? ' has-mail' : ''}${isSel(selected, 'transition', e.transition.id) ? ' on' : ''}`}
+              className={`wf-chip${mails > 0 ? ' has-mail' : ''}${isSel(selected, 'transition', e.transition.id) ? ' on' : ''}${errorTransitions.has(e.transition.id) ? ' has-error' : ''}`}
               style={{ left: e.label.x, top: e.label.y }}
               aria-label={`${name.get(e.transition.from)} → ${name.get(e.transition.to)}`}
               aria-pressed={isSel(selected, 'transition', e.transition.id)}
