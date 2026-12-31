@@ -5,8 +5,11 @@ export const OTP_TTL_MS = 10 * 60 * 1000
 export const OTP_RESEND_MS = Number(process.env.OTP_RESEND_SECONDS ?? 60) * 1000
 export const OTP_MAX_ATTEMPTS = 5
 export const HOUR_MS = 60 * 60 * 1000
-/** Per email per hour. Brute force bound: ≤25 guesses/hour against 10^6 codes. */
-export const OTP_MAX_ISSUES_PER_HOUR = 10
+/**
+ * Per email per hour. Brute force bound: ≤25 guesses/hour against 10^6 codes (OTP_MAX_FAILURES_PER_HOUR, not this cap).
+ * OTP_MAX_ISSUES_PER_HOUR exists for E2E, where the suite logs the same admin in more than 10 times.
+ */
+export const OTP_MAX_ISSUES_PER_HOUR = Number(process.env.OTP_MAX_ISSUES_PER_HOUR ?? 10)
 export const OTP_MAX_FAILURES_PER_HOUR = 25
 
 // Keyed hash so a leaked DB does not reveal live codes. Without OTP_SECRET, pending codes simply die on restart.

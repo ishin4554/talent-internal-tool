@@ -16,7 +16,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: `rm -f e2e.db e2e-mail.jsonl && ${store} pnpm -s seed && OTP_RESEND_SECONDS=0 AUTH_CODE_RATE_LIMIT=50 ADMIN_EMAIL=minw.contacts@gmail.com MAIL_FILE=e2e-mail.jsonl ${store} API_PORT=8797 pnpm -s start:api`,
+      command: `rm -f e2e.db e2e-mail.jsonl && ${store} pnpm -s seed && OTP_RESEND_SECONDS=0 OTP_MAX_ISSUES_PER_HOUR=50 AUTH_CODE_RATE_LIMIT=50 ADMIN_EMAIL=minw.contacts@gmail.com MAIL_FILE=e2e-mail.jsonl ${store} API_PORT=8797 pnpm -s start:api`,
       url: 'http://localhost:8797/api/me',
       reuseExistingServer: false,
     },

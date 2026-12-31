@@ -51,7 +51,7 @@ test('複製招募：設定完全相同、不含名單，新事件的報名不�
   await expect(page.getByLabel('事件名稱')).toHaveValue(COPY)
   await expect(page.getByRole('navigation', { name: '招募事件' }).getByRole('link', { name: new RegExp(`${COPY.replace(/[()（）]/g, '.')}\\s*草稿`) })).toBeVisible()
   await expect(page.getByLabel('報名狀態')).toHaveValue('draft')
-  await expect(page.locator('.form-field-row')).toHaveCount(source.formFields.length)
+  await expect(page.getByRole('list', { name: '報名表題目' }).locator('.fb-card')).toHaveCount(source.formFields.length)
   expect(source.formFields.filter((f: { system?: boolean }) => !f.system)).toHaveLength(12)
   await page.getByRole('button', { name: '書審 → 面試' }).click()
   await expect(page.getByLabel('主旨')).toHaveValue('{{event}}｜面試邀請')
