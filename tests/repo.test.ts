@@ -236,9 +236,28 @@ describe(`repo contract (${STORE})`, () => {
     await repo.saveEmail({ ...claimed!, status: 'cancelled' })
     expect(await repo.claimEmail(mail.id)).toBeNull()
     expect(await repo.claimEmail('nope')).toBeNull()
-    await repo.deleteEmail(mail.id)
+    await repo.saveEmail({ ...claimed!, status: 'failed' })
+    expect(await repo.deleteEmailIf(mail.id, ['failed'])).toBe(true)
     expect(await repo.findEmail(mail.id)).toBeNull()
     expect(await repo.outboxForEvent(event.id)).toEqual([])
+  })
+
+  it('outbox: conditional update / delete only apply while the stored status allows it', async () => {
+    const repo = makeRepo(tick)
+    const { event, candidate } = await withCandidate(repo)
+    const mail = await repo.insertEmail({ eventId: event.id, candidateId: candidate.id, to: 'a@x.org', subject: 's', body: 'b' })
+    expect(await repo.updateEmailIf(mail.id, ['pending'], { subject: 'new' })).toMatchObject({ subject: 'new', status: 'pending' })
+    await repo.claimEmail(mail.id)
+    // a stale editor that still believes the mail is pending must not revert it
+    expect(await repo.updateEmailIf(mail.id, ['pending', 'failed'], { subject: 'stale' })).toBeNull()
+    expect(await repo.findEmail(mail.id)).toMatchObject({ subject: 'new', status: 'sending' })
+    expect(await repo.deleteEmailIf(mail.id, ['pending', 'failed', 'cancelled'])).toBe(false)
+    expect(await repo.findEmail(mail.id)).not.toBeNull()
+    await repo.saveEmail({ ...mail, status: 'cancelled' })
+    expect(await repo.deleteEmailIf(mail.id, ['pending', 'failed', 'cancelled'])).toBe(true)
+    expect(await repo.findEmail(mail.id)).toBeNull()
+    expect(await repo.updateEmailIf('nope', ['pending'], {})).toBeNull()
+    expect(await repo.deleteEmailIf('a/b', ['pending'])).toBe(false)
   })
 
   it('ids that are not valid document ids are simply not found', async () => {

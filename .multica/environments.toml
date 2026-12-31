@@ -1,0 +1,18 @@
+# Local preview (not committed: .multica/ is gitignored).
+# Demo data only: SQLite demo.db + mail written to demo-mail.jsonl. No SMTP_URL, no Firestore, no real email.
+# Web (Vite) on $MULTICA_PORT, API on $MULTICA_PORT+1; Vite proxies /api to that API port.
+[environments.preview]
+label = "HR recruit tool (demo data)"
+start = """
+set -e
+unset SMTP_URL MAIL_FROM DATA_STORE FIRESTORE_EMULATOR_HOST GCP_SERVICE_ACCOUNT_JSON FIRESTORE_DATABASE_ID FIXED_LOGIN_EMAIL FIXED_LOGIN_CODE
+export DB_PATH=demo.db MAIL_FILE=demo-mail.jsonl
+export WEB_PORT=$MULTICA_PORT API_PORT=$((MULTICA_PORT + 1))
+pnpm install --frozen-lockfile
+[ -f demo.db ] || pnpm seed
+exec pnpm exec concurrently -k -n api,web "tsx watch server/main.ts" "vite --port $WEB_PORT --strictPort"
+"""
+url = "http://localhost:$MULTICA_PORT"
+# /api/me goes through the Vite proxy to the API: answers 401 only when both servers are up.
+ready = "http://localhost:$MULTICA_PORT/api/me"
+ttl = "24h"

@@ -1,5 +1,5 @@
 import type { EventInput } from '../shared/eventConfig.ts'
-import type { Candidate, EventPermission, EventRole, OutboxEmail, RecruitEvent, Score, User } from '../shared/types.ts'
+import type { Candidate, EventPermission, EventRole, OutboxEmail, OutboxStatus, RecruitEvent, Score, User } from '../shared/types.ts'
 
 export interface LoginCode {
   challengeHash: string
@@ -12,6 +12,7 @@ export interface LoginCode {
 
 export type NewUser = Omit<User, 'id' | 'isAdmin'> & { isAdmin?: boolean }
 export type NewEmail = Omit<OutboxEmail, 'id' | 'createdAt' | 'status'>
+export type EmailPatch = Partial<Pick<OutboxEmail, 'to' | 'subject' | 'body' | 'status'>>
 export type ScoreInput = Omit<Score, 'id' | 'updatedAt'>
 export interface RepoOptions {
   now?: () => string
@@ -94,7 +95,10 @@ export interface Repo {
   findEmail(id: string): Promise<OutboxEmail | null>
   /** Atomically move a pending / failed email to `sending`; null if it is gone or in any other status (no double send). */
   claimEmail(id: string): Promise<OutboxEmail | null>
-  deleteEmail(id: string): Promise<void>
+  /** Atomically apply `patch` only if the stored status is in `allowed`; null otherwise (stale writers never revert a sent mail). */
+  updateEmailIf(id: string, allowed: readonly OutboxStatus[], patch: EmailPatch): Promise<OutboxEmail | null>
+  /** Atomically delete only if the stored status is in `allowed`; false otherwise. */
+  deleteEmailIf(id: string, allowed: readonly OutboxStatus[]): Promise<boolean>
   outboxForEvent(eventId: string): Promise<OutboxEmail[]>
   outboxForCandidate(candidateId: string): Promise<OutboxEmail[]>
 }

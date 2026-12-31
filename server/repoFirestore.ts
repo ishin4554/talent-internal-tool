@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { type CollectionReference, type DocumentData, FieldValue, type Firestore, type Query } from '@google-cloud/firestore'
-import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
+import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
 import {
-  byAdminThenEmail, EmailTakenError, isoNow, type LoginCode, type NewEmail, type Repo, type RepoOptions, SESSION_TTL_MS,
+  byAdminThenEmail, type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type Repo, type RepoOptions, SESSION_TTL_MS,
 } from './repo.ts'
 
 export interface FirestoreRepoOptions extends RepoOptions {
@@ -60,6 +60,17 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   async function findCandidate(id: string) {
     const r = ref(candidates, id)
     return r ? parse<Candidate>((await r.get()).data()) : null
+  }
+  async function updateEmailIf(id: string, allowed: readonly OutboxStatus[], patch: EmailPatch) {
+    const r = ref(outbox, id)
+    if (!r) return null
+    return fs.runTransaction(async (t) => {
+      const mail = parse<OutboxEmail>((await t.get(r)).data())
+      if (!mail || !allowed.includes(mail.status)) return null
+      const next: OutboxEmail = { ...mail, ...patch }
+      t.update(r, { data: JSON.stringify(next) })
+      return next
+    })
   }
   const newMail = (e: NewEmail): OutboxEmail => ({ ...e, id: randomUUID(), createdAt: now(), status: 'pending' })
   const mailDoc = (m: OutboxEmail) => ({ eventId: m.eventId, candidateId: m.candidateId, createdAt: m.createdAt, data: JSON.stringify(m) })
@@ -265,18 +276,18 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       const r = ref(outbox, id)
       return r ? parse<OutboxEmail>((await r.get()).data()) : null
     },
-    async claimEmail(id) {
+    claimEmail: (id) => updateEmailIf(id, REVIEWABLE, { status: 'sending' }),
+    updateEmailIf,
+    async deleteEmailIf(id, allowed) {
       const r = ref(outbox, id)
-      if (!r) return null
+      if (!r) return false
       return fs.runTransaction(async (t) => {
         const mail = parse<OutboxEmail>((await t.get(r)).data())
-        if (!mail || !REVIEWABLE.includes(mail.status)) return null
-        const claimed: OutboxEmail = { ...mail, status: 'sending' }
-        t.update(r, { data: JSON.stringify(claimed) })
-        return claimed
+        if (!mail || !allowed.includes(mail.status)) return false
+        t.delete(r)
+        return true
       })
     },
-    deleteEmail: async (id) => void (await ref(outbox, id)?.delete()),
     outboxForEvent: async (eventId) =>
       (await outbox.where('eventId', '==', eventId).orderBy('createdAt', 'desc').get()).docs.map((d) => parse<OutboxEmail>(d.data())!),
     outboxForCandidate: async (candidateId) =>

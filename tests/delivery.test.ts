@@ -62,4 +62,20 @@ describe('deliver', () => {
     const [out] = await deliver({ delivers: false, send: async () => {} }, [mail], save, () => NOW)
     expect(out).toMatchObject({ status: 'logged', sentAt: NOW })
   })
+
+  it('a sent email whose outcome cannot be saved is never marked failed (no resend → no duplicate)', async () => {
+    const mailer = createMemoryMailer()
+    const saved: OutboxEmail[] = []
+    let calls = 0
+    const flaky = async (m: OutboxEmail) => {
+      calls++
+      if (calls === 1) throw new Error('db down')
+      saved.push(m)
+      return m
+    }
+    const [out] = await deliver(mailer, [mail], flaky, () => NOW)
+    expect(mailer.sent).toHaveLength(1)
+    expect(out.status).toBe('sent')
+    expect(saved.every((m) => m.status !== 'failed')).toBe(true)
+  })
 })
