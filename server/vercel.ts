@@ -22,15 +22,19 @@ const MIN_OTP_SECRET = 32
 
 const SMTP_PROTOCOLS = new Set(['smtp:', 'smtps:'])
 
-/** Never echo the value: SMTP_URL carries the mailbox password. */
+/**
+ * Never echo the value: SMTP_URL carries the mailbox password.
+ * Query options are refused because nodemailer applies them as transport options (e.g. ignoreTLS, tls.rejectUnauthorized).
+ */
 function assertSmtpUrl(value: string) {
-  let protocol: string
+  let url: URL | undefined
   try {
-    protocol = new URL(value).protocol
+    url = new URL(value)
   } catch {
-    protocol = ''
+    url = undefined
   }
-  if (!SMTP_PROTOCOLS.has(protocol)) throw new Error('SMTP_URL must be an smtp:// or smtps:// URL')
+  if (!url || !SMTP_PROTOCOLS.has(url.protocol)) throw new Error('SMTP_URL must be an smtp:// or smtps:// URL')
+  if (url.search || url.hash) throw new Error('SMTP_URL must not contain ?options or #fragments')
 }
 
 /**

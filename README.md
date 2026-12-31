@@ -50,7 +50,7 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 | 環境變數（Vercel） | 說明 |
 |---|---|
 | `ADMIN_EMAIL` | 第一位管理員；每個資料庫只建立一次（Firestore `meta/bootstrap` 記錄），之後刪掉不會被冷啟動重建 |
-| `SMTP_URL` | 必填，`smtps://user:pass@host:465` 或 `smtp://user:pass@host:587`（STARTTLS）；帳號密碼含特殊字元要 URL encode。登入只能靠寄出的登入碼，沒有其他後門 |
+| `SMTP_URL` | 必填，`smtps://user:pass@host:465` 或 `smtp://user:pass@host:587`（伺服器必須支援 STARTTLS，否則拒絕寄送，不會用明文送出密碼）；帳號密碼含特殊字元要 URL encode；不接受 `?參數`。登入只能靠寄出的登入碼，沒有其他後門 |
 | `MAIL_FROM` | 必填，寄件者，例如 `曼陀號招募組 <recruit@example.org>`；要是 SMTP 帳號允許代發的地址 |
 | `OTP_SECRET` | 必填、至少 32 字元（`openssl rand -hex 32`）；多個 instance 要共用同一把 |
 | `GCP_SERVICE_ACCOUNT_JSON` | service account 金鑰 JSON（或其 base64） |

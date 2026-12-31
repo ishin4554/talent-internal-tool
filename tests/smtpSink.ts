@@ -45,6 +45,7 @@ export function startSmtpSink(port = 0, onMessage?: (msg: SinkMessage) => void):
         else if (verb === 'MAIL') { current = { ...current, from: line.replace(/^MAIL FROM:\s*/i, '') }; reply('250 ok') }
         else if (verb === 'RCPT') { current = { ...current, to: [...current.to, line.replace(/^RCPT TO:\s*/i, '')] }; reply('250 ok') }
         else if (verb === 'DATA') { inData = true; reply('354 go ahead') }
+        else if (line.toUpperCase().startsWith('STARTTLS')) reply('502 STARTTLS not supported')
         else if (verb === 'QUIT') { reply('221 bye'); socket.end() }
         else reply('250 ok')
       }

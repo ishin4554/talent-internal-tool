@@ -51,9 +51,36 @@ export function createConsoleMailer(): Mailer {
   }
 }
 
-export function createSmtpMailer(smtpUrl: string, from: string): Mailer {
-  // Bounded timeouts: a hung SMTP server must not hold API requests for minutes.
-  const transport = nodemailer.createTransport({ url: smtpUrl, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 } as SMTPTransport.Options)
+export interface SmtpOptions {
+  /**
+   * smtp:// must upgrade with STARTTLS before AUTH, so a network attacker cannot strip TLS and read the password.
+   * Default true; only plaintext test servers on loopback turn it off.
+   */
+  requireTLS?: boolean
+}
+
+/**
+ * Build transport options from the URL ourselves instead of passing `url` to nodemailer: nodemailer applies URL query
+ * parameters over explicit options, so `?ignoreTLS=true` would silently undo requireTLS.
+ */
+export function smtpTransportOptions(smtpUrl: string, { requireTLS = true }: SmtpOptions = {}): SMTPTransport.Options {
+  const url = new URL(smtpUrl)
+  const secure = url.protocol === 'smtps:'
+  return {
+    host: url.hostname,
+    port: url.port ? Number(url.port) : secure ? 465 : 587,
+    secure,
+    requireTLS,
+    auth: url.username ? { user: decodeURIComponent(url.username), pass: decodeURIComponent(url.password) } : undefined,
+    // Bounded timeouts: a hung SMTP server must not hold API requests for minutes.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  }
+}
+
+export function createSmtpMailer(smtpUrl: string, from: string, options: SmtpOptions = {}): Mailer {
+  const transport = nodemailer.createTransport(smtpTransportOptions(smtpUrl, options))
   return {
     delivers: true,
     async send(msg) {

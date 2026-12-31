@@ -51,6 +51,13 @@ describe('productionEnv', () => {
       }
     })
 
+    it('rejects SMTP_URL options (they could switch TLS checks off) without echoing the URL', () => {
+      for (const SMTP_URL of ['smtp://u:hunter2@smtp.example.com:587?ignoreTLS=true', 'smtps://u:hunter2@smtp.example.com:465/?tls.rejectUnauthorized=false']) {
+        expect(() => productionEnv({ ...FULL_ENV, SMTP_URL })).toThrow(/SMTP_URL/)
+        expect(() => productionEnv({ ...FULL_ENV, SMTP_URL })).not.toThrow(/hunter2/)
+      }
+    })
+
     it('accepts smtp:// (STARTTLS) as well as smtps://', () => {
       expect(productionEnv({ ...FULL_ENV, SMTP_URL: 'smtp://u:p@smtp.example.com:587' }).smtpUrl).toMatch(/^smtp:/)
     })
