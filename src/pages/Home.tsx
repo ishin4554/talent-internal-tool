@@ -47,7 +47,7 @@ export function HomePage() {
               <span>{e.candidateCount ?? 0} 位報名</span>
               <span className={`status status-${e.status}`}>{STATUS_LABEL[e.status]}</span>
             </Link>
-            {e.role === 'operator' && <DuplicateEventButton eventId={e.id} title={e.title} />}
+            {user.isAdmin && <DuplicateEventButton eventId={e.id} title={e.title} />}
           </li>
         ))}
       </ul>

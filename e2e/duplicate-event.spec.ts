@@ -105,8 +105,8 @@ test('複製招募：設定完全相同、不含名單，新事件的報名不�
   await pause(page, 1200)
 })
 
-test('operator 從設定頁複製，不帶成員；打分的人看不到複本', async ({ page }) => {
-  await login(page, 'op@mentorship.org')
+test('admin 從設定頁複製、不帶成員；operator 和打分的人都沒有複製按鈕，也看不到複本', async ({ page }) => {
+  await login(page, 'admin@mentorship.org')
   const sourceId = await eventId(page, '第九屆引水人招募')
   await page.goto(`/events/${sourceId}/settings`)
   await page.getByRole('button', { name: '複製「第九屆引水人招募」' }).click()
@@ -122,8 +122,20 @@ test('operator 從設定頁複製，不帶成員；打分的人看不到複本',
   await expect(page.getByText('設定已儲存')).toBeVisible()
   await logout(page)
 
+  // operator of the source: no 複製 anywhere, no access to the copy, API refuses
+  await login(page, 'op@mentorship.org')
+  await expect(page.locator('a.event-row strong', { hasText: '第九屆引水人招募' })).toBeVisible()
+  await expect(page.locator('a.event-row strong', { hasText: '第十屆引水人招募' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^複製/ })).toHaveCount(0)
+  await page.goto(`/events/${sourceId}/settings`)
+  await expect(page.getByRole('heading', { name: '招募內容' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^複製/ })).toHaveCount(0)
+  const res = await page.request.post(`/api/events/${sourceId}/duplicate`, { data: { copyMembers: true } })
+  expect(res.status()).toBe(403)
+  await pause(page)
+  await logout(page)
+
   await login(page, 'judge@mentorship.org')
   await expect(page.locator('a.event-row strong')).toHaveText(['第九屆引水人招募'])
-  // scorers see no 複製 button
   await expect(page.getByRole('button', { name: /^複製/ })).toHaveCount(0)
 })

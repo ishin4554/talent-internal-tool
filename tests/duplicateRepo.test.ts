@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Repo } from '../server/repo.ts'
 import { duplicateEvent } from '../server/duplicate.ts'
 import { COPY_SUFFIX } from '../shared/duplicate.ts'
-import type { User } from '../shared/types.ts'
 import { makeEvent } from './fixtures.ts'
 import { makeRepo, STORE } from './store.ts'
 
@@ -30,8 +29,8 @@ const permsOf = async (repo: Repo, eventId: string) =>
 describe(`duplicateEvent (${STORE})`, () => {
   it('creates a new draft event with identical config and no candidates or mail', async () => {
     const repo = makeRepo()
-    const { admin, source } = await seeded(repo)
-    const copy = await duplicateEvent(repo, source, { actor: admin, copyMembers: true })
+    const { source } = await seeded(repo)
+    const copy = await duplicateEvent(repo, source, { copyMembers: true })
     expect(copy.id).not.toBe(source.id)
     const stored = await repo.findEvent(copy.id)
     const { id: _a, createdAt: _b, title, status, ...config } = stored!
@@ -49,8 +48,8 @@ describe(`duplicateEvent (${STORE})`, () => {
 
   it('source and copy are independent in both directions', async () => {
     const repo = makeRepo()
-    const { admin, source } = await seeded(repo)
-    const copy = await duplicateEvent(repo, source, { actor: admin, copyMembers: true })
+    const { source } = await seeded(repo)
+    const copy = await duplicateEvent(repo, source, { copyMembers: true })
     await repo.saveEvent({ ...copy, title: '改過的複本', stages: copy.stages.slice(0, 2) })
     expect(await repo.findEvent(source.id)).toEqual(source)
     await repo.saveEvent({ ...source, headcount: 99 })
@@ -65,17 +64,16 @@ describe(`duplicateEvent (${STORE})`, () => {
 
   it('copies members and roles when asked', async () => {
     const repo = makeRepo()
-    const { admin, source } = await seeded(repo)
-    const copy = await duplicateEvent(repo, source, { actor: admin, copyMembers: true })
+    const { source } = await seeded(repo)
+    const copy = await duplicateEvent(repo, source, { copyMembers: true })
     expect(await permsOf(repo, copy.id)).toEqual(await permsOf(repo, source.id))
   })
 
-  it('without members, only a non-admin actor is added as operator', async () => {
+  it('without members, the copy has no roles (admins see it anyway)', async () => {
     const repo = makeRepo()
-    const { admin, op, source } = await seeded(repo)
-    const byAdmin = await duplicateEvent(repo, source, { actor: admin, copyMembers: false })
-    expect(await permsOf(repo, byAdmin.id)).toEqual([])
-    const byOp = await duplicateEvent(repo, source, { actor: op as User, copyMembers: false })
-    expect(await permsOf(repo, byOp.id)).toEqual([{ userId: op.id, role: 'operator' }])
+    const { source } = await seeded(repo)
+    const copy = await duplicateEvent(repo, source, { copyMembers: false })
+    expect(await permsOf(repo, copy.id)).toEqual([])
+    expect(await permsOf(repo, source.id)).toHaveLength(2)
   })
 })

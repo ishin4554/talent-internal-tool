@@ -260,9 +260,9 @@ describe('review follow-ups', () => {
 })
 
 describe('duplicate event', () => {
-  it('operator copies the config without candidates; the copy is a draft they can operate', async () => {
-    const { eventId, opCk } = await setup()
-    const res = await call(`/api/events/${eventId}/duplicate`, { method: 'POST', body: { copyMembers: true }, cookie: opCk })
+  it('admin copies the config without candidates; the copy is a draft members can operate', async () => {
+    const { eventId, adminCk, opCk } = await setup()
+    const res = await call(`/api/events/${eventId}/duplicate`, { method: 'POST', body: { copyMembers: true }, cookie: adminCk })
     expect(res.status).toBe(201)
     expect(res.data.id).not.toBe(eventId)
     expect(res.data.status).toBe('draft')
@@ -280,11 +280,13 @@ describe('duplicate event', () => {
     expect((await call(`/api/events/${res.data.id}`, { cookie: scCk })).status).toBe(404)
   })
 
-  it('scorer gets 403, outsider 404, and a bad body 400', async () => {
-    const { eventId, scCk, outCk, adminCk } = await setup()
+  it('only admins can duplicate: operator, scorer and outsider get 403; unknown event 404; bad body 400', async () => {
+    const { eventId, opCk, scCk, outCk, adminCk } = await setup()
     const path = `/api/events/${eventId}/duplicate`
-    expect((await call(path, { method: 'POST', body: { copyMembers: true }, cookie: scCk })).status).toBe(403)
-    expect((await call(path, { method: 'POST', body: { copyMembers: true }, cookie: outCk })).status).toBe(404)
+    for (const cookie of [opCk, scCk, outCk]) {
+      expect((await call(path, { method: 'POST', body: { copyMembers: true }, cookie })).status).toBe(403)
+    }
+    expect((await call('/api/events/nope/duplicate', { method: 'POST', body: { copyMembers: true }, cookie: adminCk })).status).toBe(404)
     expect((await call(path, { method: 'POST', body: { copyMembers: 'yes' }, cookie: adminCk })).status).toBe(400)
     expect((await call('/api/events', { cookie: adminCk })).data).toHaveLength(1)
   })

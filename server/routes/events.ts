@@ -44,9 +44,11 @@ export const eventRoutes = router()
     return ok(c, await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt }))
   })
   .post('/:id/duplicate', async (c) => {
+    // Admin-only, like creating events and granting roles (MIN-57 decision).
+    requireAdmin(c)
     const source = await eventFor(c, c.req.param('id'), 'operate')
     const { copyMembers } = await body(c, duplicateSchema)
-    return ok(c, await duplicateEvent(c.get('repo'), source, { actor: c.get('user'), copyMembers }), 201)
+    return ok(c, await duplicateEvent(c.get('repo'), source, { copyMembers }), 201)
   })
   .get('/:id/candidates', async (c) => {
     const event = await eventFor(c, c.req.param('id'), 'view')
