@@ -46,11 +46,27 @@ export interface ScoreCriterion {
   max: number
 }
 
+/**
+ * Time survey (時間調查) settings. Dates are YYYY-MM-DD and times HH:MM, both local (Taiwan) wall-clock time;
+ * applicants pick from every `slotMinutes` slot between dayStart and dayEnd on each day of the range.
+ */
+export interface AvailabilityConfig {
+  startDate: string
+  endDate: string
+  dayStart: string
+  dayEnd: string
+  slotMinutes: number
+  /** A link stops working this many days after it was issued (resending issues a new one). */
+  linkTtlDays: number
+}
+
 export interface Stage {
   id: string
   name: string
   /** Empty array = no scorecard for this stage. */
   criteria: ScoreCriterion[]
+  /** Set = a time survey stage: no scorecard, candidates get a link to pick the times they can interview. */
+  availability?: AvailabilityConfig
 }
 
 export type EmailRecipient = 'candidate' | 'custom'

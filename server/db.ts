@@ -38,6 +38,11 @@ CREATE TABLE IF NOT EXISTS meta (
 CREATE TABLE IF NOT EXISTS outbox (
   id TEXT PRIMARY KEY, event_id TEXT NOT NULL, candidate_id TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS availability (
+  candidate_id TEXT NOT NULL, stage_id TEXT NOT NULL, event_id TEXT NOT NULL, token TEXT NOT NULL UNIQUE, data TEXT NOT NULL,
+  PRIMARY KEY (candidate_id, stage_id)
+);
+CREATE INDEX IF NOT EXISTS availability_event ON availability (event_id);
 `
 
 export type Db = DatabaseSync

@@ -1,3 +1,4 @@
+import { availabilityIssues } from './availability.ts'
 import { OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
@@ -52,6 +53,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
     for (const c of s.criteria) {
       if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) add(`「${s.name}」打分項目設定不正確`, { kind: 'stage', id: s.id })
     }
+    for (const message of availabilityIssues(s)) add(message, { kind: 'stage', id: s.id })
   }
   for (const t of e.transitions) {
     const target: IssueTarget = { kind: 'transition', id: t.id }
