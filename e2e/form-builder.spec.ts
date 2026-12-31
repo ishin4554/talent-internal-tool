@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { eventId, login, logout, pause } from './helpers.ts'
+import { eventId, login, pause } from './helpers.ts'
 
 const TITLE = '第八屆曼陀號計畫－助理招募（demo）'
 const FB = '妳／你的 Facebook 連結？'
@@ -132,7 +132,7 @@ async function editForm(page: Page, id: string) {
   const expected = (await order(page)).filter((l) => l !== '報名表單')
   await page.getByRole('button', { name: '儲存設定' }).click()
   await expect(page.getByText('設定已儲存')).toBeVisible()
-  await logout(page)
+  // The public form needs no login; staying signed in saves restoreDemo a login (codes are capped per email per hour).
 
   await page.goto(`/apply/${id}`)
   await expect(page.getByRole('heading', { name: TITLE })).toBeVisible()
