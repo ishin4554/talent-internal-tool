@@ -46,10 +46,17 @@ export function StageDetail({ flow, stage, count, onChange, onSelect }: Props) {
       </label>
       <label className="field">
         <span>狀態類型</span>
-        <select value={stage.availability ? 'survey' : 'normal'} onChange={(e) => setKind(e.target.value)}>
+        <select
+          value={stage.availability ? 'survey' : 'normal'}
+          disabled={count > 0}
+          aria-describedby={count > 0 ? 'stage-kind-locked' : undefined}
+          onChange={(e) => setKind(e.target.value)}
+        >
           <option value="normal">一般（可以設定打分表）</option>
           <option value="survey">時間調查（收集可以面試的時段，不打分）</option>
         </select>
+        {/* Switching drops the scorecard or the survey (and its links), so only while the stage is empty. */}
+        {count > 0 && <small id="stage-kind-locked" className="muted">還有 {count} 位人選在這個狀態，移走後才能改類型。</small>}
       </label>
       <div className="row">
         <button className="btn" disabled={index === 0} onClick={() => onChange(moveStage(flow, stage.id, -1))}>往前移</button>

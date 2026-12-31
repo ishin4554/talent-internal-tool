@@ -1,4 +1,4 @@
-import { type PointerEvent, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import { dayLabel, dayTimes, surveyDays, weekday } from '../../shared/availability.ts'
 import type { AvailabilityConfig } from '../../shared/types.ts'
 import { dragResult } from '../slotSelection.ts'
@@ -36,34 +36,47 @@ export function SlotPicker({ survey, value, onChange, disabled = false }: Props)
   const days = surveyDays(survey)
   const times = dayTimes(survey)
   const [drag, setDrag] = useState<Drag | null>(null)
+  // The latest drag and props, read by window listeners (state in their closure could be a render behind).
+  const live = useRef({ drag, value, onChange, days, times })
+  live.current = { drag, value, onChange, days, times }
   const shown = new Set(drag ? dragResult(days, times, value, drag.anchor, drag.current) : value)
+  const dragging = drag !== null
+
+  // Listen on window so leaving the grid mid-drag (or releasing outside it) neither drops nor ends the drag early.
+  useEffect(() => {
+    if (!dragging) return
+    const cellAt = (e: globalThis.PointerEvent) => slotAt(e.clientX, e.clientY) ?? live.current.drag!.current
+    const move = (e: globalThis.PointerEvent) => {
+      const d = live.current.drag!
+      const id = cellAt(e)
+      if (id !== d.current) setDrag({ ...d, current: id })
+    }
+    const up = (e: globalThis.PointerEvent) => {
+      const { drag: d, value: v, onChange: change, days: ds, times: ts } = live.current
+      change(dragResult(ds, ts, v, d!.anchor, cellAt(e)))
+      setDrag(null)
+    }
+    const cancel = () => setDrag(null)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+    }
+  }, [dragging])
 
   function start(e: PointerEvent<HTMLButtonElement>, id: string) {
     if (disabled || e.button !== 0) return
     e.preventDefault()
-    // Keep receiving moves after the finger / mouse leaves the first cell (touch captures implicitly anyway).
+    // Touch captures the pointer to the first cell; release so moves report the cell under the finger.
     e.currentTarget.releasePointerCapture?.(e.pointerId)
     setDrag({ anchor: id, current: id })
   }
-  function move(e: PointerEvent) {
-    if (!drag) return
-    const id = slotAt(e.clientX, e.clientY)
-    if (id && id !== drag.current) setDrag({ ...drag, current: id })
-  }
-  function end() {
-    if (!drag) return
-    onChange(dragResult(days, times, value, drag.anchor, drag.current))
-    setDrag(null)
-  }
 
   return (
-    <div
-      className="slot-scroll"
-      onPointerMove={move}
-      onPointerUp={end}
-      onPointerCancel={() => setDrag(null)}
-      onPointerLeave={end}
-    >
+    <div className="slot-scroll">
       <table className="slot-grid picker" aria-label="可以面試的時段">
         <thead>
           <tr>

@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
 import { z } from 'zod'
-import { inviteState, sanitizeSlots } from '../../shared/availability.ts'
+import { currentSlots, inviteState, sanitizeSlots } from '../../shared/availability.ts'
 import { body, type Env, fail, HttpError, ok, router } from '../http.ts'
 
 const slotsSchema = z.object({ slots: z.array(z.string().max(20)).max(3000) })
@@ -29,7 +29,8 @@ export const availabilityPublicRoutes = router()
       stage: stage.name,
       name: candidate.name,
       survey,
-      slots: invite.slots,
+      // Picks the survey no longer offers would be invisible in the grid (and could never be unticked).
+      slots: currentSlots(survey, invite.slots),
       submittedAt: invite.submittedAt ?? null,
       expiresAt: invite.expiresAt,
     })

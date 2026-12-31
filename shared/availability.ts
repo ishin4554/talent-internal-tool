@@ -192,10 +192,24 @@ export function defaultAvailability(today: string): AvailabilityConfig {
 /** Survey times are Taiwan wall-clock time (UTC+8, no daylight saving). */
 const TAIWAN_OFFSET_MS = 8 * 60 * 60 * 1000
 
-/** A link lasts until 23:59 Taiwan time, `ttlDays` days after the (Taiwan) day it was issued. */
-export function linkExpiry(nowIso: string, ttlDays: number): string {
+const endOfTaiwanDay = (date: string) => new Date(dayMs(addDays(date, 1)) - TAIWAN_OFFSET_MS).toISOString()
+
+/**
+ * A link lasts until 23:59 Taiwan time, `ttlDays` days after the (Taiwan) day it was issued,
+ * but never past the survey's last day (`lastDate`): picking times that are already over is pointless.
+ */
+export function linkExpiry(nowIso: string, ttlDays: number, lastDate?: string): string {
   const today = toDate(Date.parse(nowIso) + TAIWAN_OFFSET_MS)
-  return new Date(dayMs(addDays(today, ttlDays + 1)) - TAIWAN_OFFSET_MS).toISOString()
+  const byTtl = endOfTaiwanDay(addDays(today, ttlDays))
+  if (!lastDate || Number.isNaN(dayMs(lastDate))) return byTtl
+  const bySurvey = endOfTaiwanDay(lastDate)
+  return bySurvey < byTtl ? bySurvey : byTtl
+}
+
+/** Saved picks that still exist in the survey (dates or slot length may have changed since). */
+export function currentSlots(c: AvailabilityConfig, ids: string[]): string[] {
+  const known = new Set(generateSlots(c).map((s) => s.id))
+  return ids.filter((id) => known.has(id))
 }
 
 /** "1/17（日）23:59" in Taiwan time: the last minute a link still works. */

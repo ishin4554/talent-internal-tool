@@ -85,7 +85,7 @@ async function setup() {
     expect(moved.status).toBe(200)
     return { mail: moved.data.emails[0], token: tokenOf(moved.data.emails[0].body) }
   }
-  return { eventId, ming, hua, opCk, scCk, invite }
+  return { eventId, ming, hua, adminCk, opCk, scCk, invite }
 }
 
 describe('moving into a time survey stage', () => {
@@ -187,7 +187,8 @@ describe('resending a link', () => {
     expect((await call(`/api/public/availability/${first.token}`)).status).toBe(404)
     const view = await call(`/api/public/availability/${token}`)
     expect(view.data.slots).toEqual(['2027-01-18T19:00'])
-    expect(view.data.expiresAt).toBe('2027-01-23T16:00:00.000Z')
+    // 7 days from 1/16 would be 1/23, but the survey ends 1/22
+    expect(view.data.expiresAt).toBe('2027-01-22T16:00:00.000Z')
   })
 
   it('creates the first link for someone already in the stage, and refuses outside a survey stage', async () => {
@@ -240,5 +241,55 @@ describe('candidate detail', () => {
     expect(asScorer.data.availability[0].slots).toEqual(['2027-01-20T21:30'])
     expect(asScorer.data.availability[0]).not.toHaveProperty('link')
     expect(JSON.stringify(asScorer.data)).not.toContain(token)
+  })
+})
+
+describe('review fixes', () => {
+  async function changeSurvey(eventId: string, patch: Partial<AvailabilityConfig>) {
+    const ev = (await repo.findEvent(eventId))!
+    await repo.saveEvent({ ...ev, stages: ev.stages.map((s) => (s.availability ? { ...s, availability: { ...s.availability, ...patch } } : s)) })
+  }
+
+  it('hides picks that are no longer in the survey, so the applicant can still save', async () => {
+    const { eventId, ming, opCk, invite } = await setup()
+    const { token } = await invite(ming)
+    await call(`/api/public/availability/${token}`, { method: 'PUT', body: { slots: ['2027-01-18T19:00', '2027-01-22T21:30'] } })
+    await changeSurvey(eventId, { endDate: '2027-01-21' })
+    expect((await call(`/api/public/availability/${token}`)).data.slots).toEqual(['2027-01-18T19:00'])
+    // After a resend the dropped pick means the answer is incomplete: ask again
+    const res = await call(`/api/candidates/${ming}/availability/resend`, { method: 'POST', cookie: opCk })
+    const view = await call(`/api/public/availability/${tokenOf(res.data.email.body)}`)
+    expect(view.data).toMatchObject({ slots: ['2027-01-18T19:00'], submittedAt: null })
+  })
+
+  it('cancels pending emails that still carry the replaced link', async () => {
+    const { ming, opCk, invite } = await setup()
+    const first = await invite(ming)
+    const res = await call(`/api/candidates/${ming}/availability/resend`, { method: 'POST', cookie: opCk })
+    expect((await repo.findEmail(first.mail.id))?.status).toBe('cancelled')
+    expect((await repo.findEmail(res.data.email.id))?.status).toBe('pending')
+  })
+
+  it('never puts the private link in emails to custom recipients', async () => {
+    const withCc = {
+      ...eventInput,
+      transitions: eventInput.transitions.map((t) =>
+        t.id === 't-time'
+          ? { ...t, actions: [...t.actions, { type: 'email' as const, recipient: 'custom' as const, customTo: 'hr@m.org', subject: 'x', body: 'link={{availabilityLink}}' }] }
+          : t,
+      ),
+    }
+    const { eventId, ming, adminCk, opCk } = await setup()
+    expect((await call(`/api/events/${eventId}`, { method: 'PUT', body: withCc, cookie: adminCk })).status).toBe(200)
+    const moved = await call(`/api/candidates/${ming}/move`, { method: 'POST', body: { toStageId: 's-time' }, cookie: opCk })
+    const hr = moved.data.emails.find((m: { to: string }) => m.to === 'hr@m.org')
+    expect(hr.body).toBe('link=')
+  })
+
+  it('caps the link at the end of the survey’s last day', async () => {
+    const { eventId, ming, invite } = await setup()
+    await changeSurvey(eventId, { linkTtlDays: 60 })
+    const { token } = await invite(ming)
+    expect((await call(`/api/public/availability/${token}`)).data.expiresAt).toBe('2027-01-22T16:00:00.000Z')
   })
 })

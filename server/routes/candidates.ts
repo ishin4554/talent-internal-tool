@@ -4,7 +4,7 @@ import { validateScore } from '../../shared/scoring.ts'
 import { renderTemplate } from '../../shared/template.ts'
 import { allowedTargets, moveCandidate, templateVars } from '../../shared/workflow.ts'
 import { candidateFor } from '../access.ts'
-import { appOrigin, availabilityLink, isSurvey, prepareInvite, RESEND_MAIL } from '../availability.ts'
+import { appOrigin, availabilityLink, cancelStaleLinkMails, isSurvey, prepareInvite, RESEND_MAIL } from '../availability.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { moveSchema, scoreSchema } from '../schemas.ts'
 
@@ -45,9 +45,8 @@ export const candidateRoutes = router()
     const repo = c.get('repo')
     // Entering a time survey stage issues a fresh link the transition emails can include ({{availabilityLink}}).
     const target = event.stages.find((s) => s.id === toStageId)
-    const prepared = isSurvey(target)
-      ? prepareInvite(target, candidate, (await repo.invitesForCandidate(candidate.id)).find((i) => i.stageId === target.id), appOrigin(c), repo.now())
-      : null
+    const prev = isSurvey(target) ? (await repo.invitesForCandidate(candidate.id)).find((i) => i.stageId === target.id) : undefined
+    const prepared = isSurvey(target) ? prepareInvite(target, candidate, prev, appOrigin(c), repo.now()) : null
     const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now(), prepared?.vars)
     if (!result.ok) return fail(c, 400, result.error)
     // Stage change and its emails are persisted atomically, and only if nobody moved the candidate since we read it.
@@ -58,7 +57,10 @@ export const candidateRoutes = router()
     )
     if (!queued) return fail(c, 409, STALE)
     // Saved only after the move committed, so a lost race never replaces the link someone already has.
-    if (prepared) await repo.saveInvite(prepared.invite)
+    if (prepared) {
+      await repo.saveInvite(prepared.invite)
+      await cancelStaleLinkMails(repo, candidate.id, prev?.token)
+    }
     // Nothing is sent here: emails wait as pending until an operator confirms them in the review area (/api/outbox).
     return ok(c, { candidate: result.value.candidate, emails: queued })
   })
@@ -70,6 +72,7 @@ export const candidateRoutes = router()
     const prev = (await repo.invitesForCandidate(candidate.id)).find((i) => i.stageId === stage.id)
     const { invite, vars } = prepareInvite(stage, candidate, prev, appOrigin(c), repo.now())
     await repo.saveInvite(invite)
+    await cancelStaleLinkMails(repo, candidate.id, prev?.token)
     const all = { ...templateVars(event, candidate, stage.id, stage.id), ...vars }
     // Like transition emails, it waits in 待寄信件 for an operator to review and send.
     const email = await repo.insertEmail({

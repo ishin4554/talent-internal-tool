@@ -162,6 +162,13 @@ test('時間調查：設定 → 移到調查階段寄出連結 → 報名者填�
   expect(fresh['shuyu.t@example.com']).not.toBe(links['shuyu.t@example.com'])
   const old = await page.request.get(`/api/public/availability/${links['shuyu.t@example.com'].split('/').at(-1)}`)
   expect(old.status()).toBe(404)
+  await page.keyboard.press('Escape')
+
+  // 7. With people in the stage, its type is locked (switching would drop the survey and its links)
+  await page.getByRole('link', { name: '設定' }).click()
+  await page.getByRole('button', { name: '時間調查 狀態' }).click()
+  await expect(stagePanel.getByLabel('狀態類型')).toBeDisabled()
+  await expect(stagePanel.getByText('還有 3 位人選在這個狀態，移走後才能改類型。')).toBeVisible()
   await pause(page, 1000)
 })
 

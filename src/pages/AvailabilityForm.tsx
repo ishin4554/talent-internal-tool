@@ -6,7 +6,7 @@ import { SlotPicker } from '../components/SlotPicker.tsx'
 import { useAsync } from '../useAsync.ts'
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
-const savedTime = (iso: string) => new Date(iso).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+const savedTime = (iso: string) => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Public page behind an applicant's private link: pick the times you can interview. No login. */
 export function AvailabilityFormPage() {

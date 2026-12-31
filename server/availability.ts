@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import type { Context } from 'hono'
-import { type AvailabilityInvite, deadlineLabel, linkExpiry } from '../shared/availability.ts'
+import { type AvailabilityInvite, currentSlots, deadlineLabel, linkExpiry } from '../shared/availability.ts'
+import { REVIEWABLE } from '../shared/types.ts'
 import type { Candidate, Stage } from '../shared/types.ts'
+import type { Repo } from './repo.ts'
 
 /** 256-bit random, URL-safe. The link itself is the applicant's only credential. */
 export const newToken = () => randomBytes(32).toString('base64url')
@@ -37,21 +39,31 @@ export interface PreparedInvite {
  */
 export function prepareInvite(stage: Stage & { availability: NonNullable<Stage['availability']> }, cand: Candidate, prev: AvailabilityInvite | undefined, origin: string, nowIso: string): PreparedInvite {
   const token = newToken()
+  const slots = currentSlots(stage.availability, prev?.slots ?? [])
+  // If the survey changed and some picks no longer exist, the old answer is incomplete: count them as not answered.
+  const stillAnswered = prev?.submittedAt && slots.length === prev.slots.length
   const invite: AvailabilityInvite = {
     candidateId: cand.id,
     eventId: cand.eventId,
     stageId: stage.id,
     token,
     createdAt: nowIso,
-    expiresAt: linkExpiry(nowIso, stage.availability.linkTtlDays),
-    slots: prev?.slots ?? [],
-    ...(prev?.submittedAt ? { submittedAt: prev.submittedAt } : {}),
+    expiresAt: linkExpiry(nowIso, stage.availability.linkTtlDays, stage.availability.endDate),
+    slots,
+    ...(stillAnswered ? { submittedAt: prev.submittedAt } : {}),
   }
   return { invite, vars: { availabilityLink: availabilityLink(origin, token), availabilityDeadline: deadlineLabel(invite.expiresAt) } }
 }
 
 export const isSurvey = (stage: Stage | undefined): stage is Stage & { availability: NonNullable<Stage['availability']> } =>
   Boolean(stage?.availability)
+
+/** Pending / failed emails still carrying a replaced link would send a dead link: cancel them (kept as a record). */
+export async function cancelStaleLinkMails(repo: Repo, candidateId: string, oldToken: string | undefined) {
+  if (!oldToken) return
+  const stale = (await repo.outboxForCandidate(candidateId)).filter((m) => REVIEWABLE.includes(m.status) && m.body.includes(oldToken))
+  await Promise.all(stale.map((m) => repo.updateEmailIf(m.id, REVIEWABLE, { status: 'cancelled' })))
+}
 
 /** Email queued (for review) when an operator resends the link. */
 export const RESEND_MAIL = {

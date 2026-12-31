@@ -50,20 +50,24 @@ export function moveCandidate(
   toStageId: string,
   byUserId: string,
   now: string,
-  /** Extra template variables, e.g. a time survey link (they win over same-named form answers). */
-  extraVars: Record<string, string> = {},
+  /**
+   * Extra variables only for emails to the candidate, e.g. their private time survey link: a copy to staff must not
+   * let them edit the applicant's answer. They win over same-named form answers.
+   */
+  candidateVars: Record<string, string> = {},
 ): Result<MoveOutcome> {
   const transition = event.transitions.find((t) => t.from === cand.stageId && t.to === toStageId)
   if (!transition) return { ok: false, error: '此狀態切換未在招募流程中設定' }
 
-  const vars = { ...templateVars(event, cand, cand.stageId, toStageId), ...extraVars }
-  const emails = transition.actions.flatMap((action) =>
-    recipients(action, cand).map((to) => ({
+  const base = templateVars(event, cand, cand.stageId, toStageId)
+  const emails = transition.actions.flatMap((action) => {
+    const vars = action.recipient === 'candidate' ? { ...base, ...candidateVars } : base
+    return recipients(action, cand).map((to) => ({
       to: singleLine(to),
       subject: singleLine(renderTemplate(action.subject, vars)),
       body: renderTemplate(action.body, vars),
-    })),
-  )
+    }))
+  })
   const candidate: Candidate = {
     ...cand,
     stageId: toStageId,
