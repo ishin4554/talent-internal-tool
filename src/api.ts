@@ -1,4 +1,5 @@
-import type { Candidate, EventRole, OutboxEmail, RecruitEvent, Score, StageChange, User } from '../shared/types.ts'
+import type { AvailabilitySummary, InviteState } from '../shared/availability.ts'
+import type { AvailabilityConfig, Candidate, EventRole, OutboxEmail, RecruitEvent, Score, StageChange, User } from '../shared/types.ts'
 import type { ScoreSummary } from '../shared/scoring.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
 
@@ -26,7 +27,27 @@ export type CandidateDetail = {
   candidate: Candidate & { history: (StageChange & { byName: string | null })[] }
   scores: (Score & { userName: string })[]
   emails: OutboxEmail[]
+  availability: AvailabilityEntry[]
   allowedTargets: string[]
+}
+/** A candidate's answer for one time survey stage; `link` only for operators. */
+export type AvailabilityEntry = {
+  stageId: string
+  slots: string[]
+  submittedAt: string | null
+  expiresAt: string
+  state: InviteState
+  link?: string
+}
+export type StageAvailability = { stageId: string; name: string; survey: AvailabilityConfig; summary: AvailabilitySummary }
+export type PublicAvailability = {
+  event: string
+  stage: string
+  name: string
+  survey: AvailabilityConfig
+  slots: string[]
+  submittedAt: string | null
+  expiresAt: string
 }
 export type AdminUser = User & { permissions: { eventId: string; role: EventRole }[] }
 export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd' | 'headcount' | 'formFields'>
@@ -63,6 +84,13 @@ export const api = {
   deleteUser: (id: string) => request<null>(`/admin/users/${id}`, { method: 'DELETE' }),
   setPermission: (userId: string, eventId: string, role: EventRole | null) =>
     request(`/admin/users/${userId}/permissions`, { method: 'PUT', body: { eventId, role } }),
+
+  availability: (eventId: string) => request<StageAvailability[]>(`/events/${eventId}/availability`),
+  resendAvailability: (candidateId: string) =>
+    request<{ email: OutboxEmail; expiresAt: string; link: string }>(`/candidates/${candidateId}/availability/resend`, { method: 'POST' }),
+  publicAvailability: (token: string) => request<PublicAvailability>(`/public/availability/${encodeURIComponent(token)}`),
+  saveAvailability: (token: string, slots: string[]) =>
+    request<{ slots: string[]; submittedAt: string }>(`/public/availability/${encodeURIComponent(token)}`, { method: 'PUT', body: { slots } }),
 
   publicEvent: (id: string) => request<PublicEvent>(`/public/events/${id}`),
   apply: (id: string, answers: Record<string, unknown>) =>

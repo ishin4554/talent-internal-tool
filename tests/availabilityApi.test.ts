@@ -28,10 +28,10 @@ const { id: _id, createdAt: _c, ...eventInput } = makeEvent({
   ],
 } satisfies Partial<RecruitEvent>)
 
-async function call(path: string, init: { method?: string; body?: unknown; cookie?: string } = {}) {
+async function call(path: string, init: { method?: string; body?: unknown; cookie?: string; headers?: Record<string, string> } = {}) {
   const res = await app.request(path, {
     method: init.method ?? 'GET',
-    headers: { 'content-type': 'application/json', ...(init.cookie ? { cookie: init.cookie } : {}) },
+    headers: { 'content-type': 'application/json', ...(init.cookie ? { cookie: init.cookie } : {}), ...init.headers },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   })
   const json = (await res.json()) as { success: boolean; data?: any; error?: string }
@@ -96,6 +96,15 @@ describe('moving into a time survey stage', () => {
     expect(mail.body).toContain(`http://localhost/availability/${token}`)
     expect(mail.body).toContain('1/17（日）23:59')
     expect(mail.status).toBe('pending')
+  })
+
+  it('links to the host the operator is using behind a proxy (dev server, Vercel)', async () => {
+    const { ming, opCk } = await setup()
+    const moved = await call(`/api/candidates/${ming}/move`, {
+      method: 'POST', body: { toStageId: 's-time' }, cookie: opCk,
+      headers: { 'x-forwarded-host': 'localhost:5173', 'x-forwarded-proto': 'http' },
+    })
+    expect(moved.data.emails[0].body).toMatch(/http:\/\/localhost:5173\/availability\/[\w-]+/)
   })
 
   it('uses APP_URL for the link when set', async () => {

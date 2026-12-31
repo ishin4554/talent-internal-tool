@@ -3,6 +3,7 @@ import type { AnswerValue, FormField } from '../../shared/types.ts'
 import { useEffect } from 'react'
 import { api, type EventWithRole } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
+import { AvailabilitySection } from './AvailabilitySection.tsx'
 import { MailItem } from './MailItem.tsx'
 import { MoveActions } from './MoveActions.tsx'
 import { ScorePanel } from './ScorePanel.tsx'
@@ -54,6 +55,7 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
               <MoveActions candidate={data.candidate} event={event} targets={data.allowedTargets} onMoved={refreshAll} />
             )}
             <ScorePanel detail={data} event={event} onSaved={refreshAll} />
+            <AvailabilitySection detail={data} event={event} canOperate={canOperate} onChanged={refreshAll} />
             <section className="panel-sec">
               <h3>報名資料</h3>
               <dl className="answers">

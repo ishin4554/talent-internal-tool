@@ -6,10 +6,21 @@ import type { Candidate, Stage } from '../shared/types.ts'
 /** 256-bit random, URL-safe. The link itself is the applicant's only credential. */
 export const newToken = () => randomBytes(32).toString('base64url')
 
-/** Where applicants open their link: APP_URL when set, else the origin the operator is using. */
+const HOST = /^[\w.-]+(:\d+)?$/
+
+/**
+ * Where applicants open their link: APP_URL when set; else the host the operator is using, which behind a proxy
+ * (Vite dev server, Vercel) arrives as X-Forwarded-Host. Only operators trigger links and every email is reviewed
+ * before sending, so a spoofed header can only mislead the spoofer's own draft.
+ */
 export function appOrigin(c: Context): string {
   const configured = process.env.APP_URL?.trim()
-  return configured ? configured.replace(/\/+$/, '') : new URL(c.req.url).origin
+  if (configured) return configured.replace(/\/+$/, '')
+  const url = new URL(c.req.url)
+  const host = c.req.header('x-forwarded-host')?.split(',')[0].trim()
+  const proto = c.req.header('x-forwarded-proto')?.split(',')[0].trim()
+  if (!host || !HOST.test(host)) return url.origin
+  return `${proto === 'http' || proto === 'https' ? proto : url.protocol.slice(0, -1)}://${host}`
 }
 
 export const availabilityLink = (origin: string, token: string) => `${origin}/availability/${token}`
