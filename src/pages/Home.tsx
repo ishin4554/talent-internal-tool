@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { defaultEventInput } from '../../shared/defaults.ts'
 import { api } from '../api.ts'
 import { useSession } from '../auth.tsx'
+import { DuplicateEventButton } from '../components/DuplicateEventButton.tsx'
 import { useAsync } from '../useAsync.ts'
 
 const STATUS_LABEL = { draft: '草稿', open: '報名中', closed: '已結束' } as const
@@ -38,7 +39,7 @@ export function HomePage() {
       )}
       <ul className="event-list">
         {events?.map((e) => (
-          <li key={e.id}>
+          <li key={e.id} className="event-item">
             <Link to={`/events/${e.id}`} className="event-row">
               <strong>{e.title}</strong>
               <span>{e.targetRole || '尚未設定招募對象'}</span>
@@ -46,6 +47,7 @@ export function HomePage() {
               <span>{e.candidateCount ?? 0} 位報名</span>
               <span className={`status status-${e.status}`}>{STATUS_LABEL[e.status]}</span>
             </Link>
+            {user.isAdmin && <DuplicateEventButton eventId={e.id} title={e.title} />}
           </li>
         ))}
       </ul>

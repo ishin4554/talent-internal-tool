@@ -3,7 +3,8 @@ import { roleFor } from '../../shared/permissions.ts'
 import { summarizeScores } from '../../shared/scoring.ts'
 import { eventFor, redactFor, requireAdmin } from '../access.ts'
 import { body, fail, ok, router } from '../http.ts'
-import { eventSchema } from '../schemas.ts'
+import { duplicateEvent } from '../duplicate.ts'
+import { duplicateSchema, eventSchema } from '../schemas.ts'
 
 export const eventRoutes = router()
   .get('/', async (c) => {
@@ -41,6 +42,13 @@ export const eventRoutes = router()
       return fail(c, 400, '仍有人選位於要刪除的狀態，請先移走人選')
     }
     return ok(c, await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt }))
+  })
+  .post('/:id/duplicate', async (c) => {
+    // Admin-only, like creating events and granting roles (MIN-57 decision).
+    requireAdmin(c)
+    const source = await eventFor(c, c.req.param('id'), 'operate')
+    const { copyMembers } = await body(c, duplicateSchema)
+    return ok(c, await duplicateEvent(c.get('repo'), source, { copyMembers }), 201)
   })
   .get('/:id/candidates', async (c) => {
     const event = await eventFor(c, c.req.param('id'), 'view')

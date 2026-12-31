@@ -41,6 +41,8 @@ export const api = {
   event: (id: string) => request<EventWithRole>(`/events/${id}`),
   createEvent: (input: EventInput) => request<RecruitEvent>('/events', { method: 'POST', body: input }),
   saveEvent: (id: string, input: EventInput) => request<RecruitEvent>(`/events/${id}`, { method: 'PUT', body: input }),
+  duplicateEvent: (id: string, copyMembers: boolean) =>
+    request<RecruitEvent>(`/events/${id}/duplicate`, { method: 'POST', body: { copyMembers } }),
   candidates: (eventId: string) => request<CandidateRow[]>(`/events/${eventId}/candidates`),
   outbox: (eventId: string) => request<OutboxEmail[]>(`/events/${eventId}/outbox`),
   sendEmails: (ids: string[]) => request<{ emails: OutboxEmail[]; skipped: string[] }>('/outbox/send', { method: 'POST', body: { ids } }),
