@@ -76,7 +76,7 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
             </section>
             {data.emails.length > 0 && (
               <section className="panel-sec">
-                <h3>已寄出的信</h3>
+                <h3>信件</h3>
                 {data.emails.map((m) => <MailItem key={m.id} mail={m} />)}
               </section>
             )}

@@ -39,7 +39,7 @@ export function MoveActions({ candidate, event, targets, onMoved }: Props) {
           return (
             <button key={to} className="btn" disabled={busy} onClick={() => move(to)}>
               {event.stages.find((s) => s.id === to)?.name}
-              {mails > 0 && <span className="muted small">（寄 {mails} 封信）</span>}
+              {mails > 0 && <span className="muted small">（產生 {mails} 封待寄信）</span>}
             </button>
           )
         })}

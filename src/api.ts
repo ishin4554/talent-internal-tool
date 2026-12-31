@@ -43,6 +43,11 @@ export const api = {
   saveEvent: (id: string, input: EventInput) => request<RecruitEvent>(`/events/${id}`, { method: 'PUT', body: input }),
   candidates: (eventId: string) => request<CandidateRow[]>(`/events/${eventId}/candidates`),
   outbox: (eventId: string) => request<OutboxEmail[]>(`/events/${eventId}/outbox`),
+  sendEmails: (ids: string[]) => request<{ emails: OutboxEmail[]; skipped: string[] }>('/outbox/send', { method: 'POST', body: { ids } }),
+  editEmail: (id: string, body: { to: string; subject: string; body: string }) =>
+    request<OutboxEmail>(`/outbox/${id}`, { method: 'PATCH', body }),
+  cancelEmail: (id: string) => request<OutboxEmail>(`/outbox/${id}/cancel`, { method: 'POST' }),
+  deleteEmail: (id: string) => request<null>(`/outbox/${id}`, { method: 'DELETE' }),
 
   candidate: (id: string) => request<CandidateDetail>(`/candidates/${id}`),
   move: (id: string, toStageId: string, expectedStageId: string) =>

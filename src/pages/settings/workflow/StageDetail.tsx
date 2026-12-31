@@ -77,7 +77,7 @@ export function StageDetail({ flow, stage, count, onChange, onSelect }: Props) {
             <button className="link-btn" onClick={() => onSelect({ kind: 'transition', id: t.id })}>
               → {name.get(t.to)}
             </button>
-            <span className="muted small">{t.actions.length > 0 ? `寄 ${t.actions.length} 封信` : '不寄信'}</span>
+            <span className="muted small">{t.actions.length > 0 ? `產生 ${t.actions.length} 封待寄信` : '不寄信'}</span>
           </li>
         ))}
       </ul>

@@ -113,9 +113,21 @@ export interface OutboxEmail {
   subject: string
   body: string
   createdAt: string
-  /** pending → sent | failed; logged = no mail service configured, only recorded here. */
-  status: 'pending' | 'sent' | 'failed' | 'logged'
+  /**
+   * pending (待寄出, waits for an operator to confirm) → sending → sent | failed | logged.
+   * logged = no mail service configured, only recorded here. pending / failed can be cancelled (kept as a record).
+   */
+  status: OutboxStatus
   error?: string
+  /** Last time delivery was attempted. */
+  attemptedAt?: string
+  /** When the email was sent (or logged). */
+  sentAt?: string
 }
+
+export type OutboxStatus = 'pending' | 'sending' | 'sent' | 'failed' | 'logged' | 'cancelled'
+
+/** Statuses an operator can still edit, send, cancel or delete. */
+export const REVIEWABLE: readonly OutboxStatus[] = ['pending', 'failed']
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
