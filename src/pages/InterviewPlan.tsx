@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatSlotRanges, generateSlots } from '../../shared/availability.ts'
+import { formatSlotRanges } from '../../shared/availability.ts'
 import { formatSlot, type RoleInterview, type SlotTally } from '../../shared/interviewSchedule.ts'
 import { api, type InterviewOverview } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
@@ -13,7 +13,7 @@ interface Props {
 
 type Field = NonNullable<InterviewOverview['field']>
 
-/** Operator view: one interview time per role (system suggests, operator confirms) and individual times for the rest. */
+/** Operator view: one interview time per role (system suggests, operator confirms) and who cannot make it. */
 export function InterviewPlanPage({ eventId, onSelect, refreshKey }: Props) {
   const { data, error, reload } = useAsync(() => api.interviews(eventId), [eventId])
   useEffect(() => {
@@ -117,55 +117,25 @@ function RolePlan({ eventId, field, entry, onSelect, onChanged }: RoleProps) {
   )
 }
 
-function Unavailable({ eventId, field, entry, onSelect, onChanged }: RoleProps) {
-  const [error, setError] = useState<string | null>(null)
-  const all = field.availability ? generateSlots(field.availability) : []
+function Unavailable({ field, entry, onSelect }: RoleProps) {
   if (entry.unavailable.length === 0) return <p className="muted small">所有報名者都可以參加這個時間。</p>
-
-  async function setTime(candidateId: string, time: string) {
-    setError(null)
-    try {
-      await api.setIndividualTime(eventId, entry.role.id, candidateId, time || null)
-      await onChanged()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '儲存失敗')
-    }
-  }
-
   return (
     <div className="unavailable">
       <h3>排不進去的報名者（{entry.unavailable.length}）</h3>
-      <p className="muted small">這些人沒有勾這個時段。可以替他另外設一個個別時間，換關信會改帶入個別時間。</p>
+      <p className="muted small">這些人沒有勾這個時段。一個角色只有一個面試時間，換關信一樣會帶入上面確認的時間；需要的話請另外和他們聯絡，或改選其他時段。</p>
       <table className="table">
         <thead>
-          <tr><th>姓名</th><th>他可以的時段</th><th>個別時間</th></tr>
+          <tr><th>姓名</th><th>他可以的時段</th></tr>
         </thead>
         <tbody>
-          {entry.unavailable.map((c) => {
-            const own = new Set(c.slots)
-            return (
-              <tr key={c.id}>
-                <td><button className="link-btn" onClick={() => onSelect(c.id)}>{c.name}</button></td>
-                <td className="small">{field.availability && c.slots.length > 0 ? formatSlotRanges(field.availability, c.slots) : <span className="muted">沒有填</span>}</td>
-                <td>
-                  <select aria-label={`${c.name}的個別時間`} value={c.individual ?? ''} onChange={(e) => void setTime(c.id, e.target.value)}>
-                    <option value="">不另外安排</option>
-                    {c.slots.length > 0 && (
-                      <optgroup label="他可以的時段">
-                        {all.filter((s) => own.has(s.id)).map((s) => <option key={s.id} value={s.id}>{formatSlot(field, s.id)}</option>)}
-                      </optgroup>
-                    )}
-                    <optgroup label="其他時段">
-                      {all.filter((s) => !own.has(s.id)).map((s) => <option key={s.id} value={s.id}>{formatSlot(field, s.id)}</option>)}
-                    </optgroup>
-                  </select>
-                </td>
-              </tr>
-            )
-          })}
+          {entry.unavailable.map((c) => (
+            <tr key={c.id}>
+              <td><button className="link-btn" onClick={() => onSelect(c.id)}>{c.name}</button></td>
+              <td className="small">{field.availability && c.slots.length > 0 ? formatSlotRanges(field.availability, c.slots) : <span className="muted">沒有填</span>}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      {error && <p className="error small">{error}</p>}
     </div>
   )
 }

@@ -42,10 +42,23 @@ describe(`interview repo (${STORE})`, () => {
     const repo = makeRepo(tick)
     const event = await repo.createEvent(eventInput)
     expect(await repo.schedulesForEvent(event.id)).toEqual([])
-    await repo.updateSchedule(event.id, 'r1', (cur) => ({ time: 't1', individual: cur?.individual ?? {} }))
-    const saved = await repo.updateSchedule(event.id, 'r1', (cur) => ({ time: cur?.time ?? null, individual: { ...cur?.individual, c1: 't2' } }))
-    expect(saved).toMatchObject({ eventId: event.id, roleId: 'r1', time: 't1', individual: { c1: 't2' } })
+    await repo.updateSchedule(event.id, 'r1', () => ({ time: 't1' }))
+    const saved = await repo.updateSchedule(event.id, 'r1', (cur) => ({ time: cur?.time === 't1' ? 't2' : null }))
+    expect(saved).toEqual({ eventId: event.id, roleId: 'r1', time: 't2', updatedAt: expect.any(String) })
     expect(await repo.schedulesForEvent(event.id)).toEqual([saved])
+  })
+
+  it('ignores individual times stored by an older version', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    await repo.updateSchedule(event.id, 'r1', () => ({ time: 't1', individual: { c1: 't9' } }) as never)
+    const [read] = await repo.schedulesForEvent(event.id)
+    expect(read).toEqual({ eventId: event.id, roleId: 'r1', time: 't1', updatedAt: expect.any(String) })
+    const next = await repo.updateSchedule(event.id, 'r1', (cur) => {
+      expect(cur).not.toHaveProperty('individual')
+      return { time: null }
+    })
+    expect(next).not.toHaveProperty('individual')
   })
 
   it('remembers revoked interviewers per event until cleared', async () => {

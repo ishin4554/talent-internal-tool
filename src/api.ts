@@ -78,8 +78,6 @@ export const api = {
     request(`/events/${eventId}/roles/${roleId}/my-slots`, { method: 'PUT', body: { slots } }),
   confirmTime: (eventId: string, roleId: string, time: string | null) =>
     request(`/events/${eventId}/roles/${roleId}/schedule`, { method: 'PUT', body: { time } }),
-  setIndividualTime: (eventId: string, roleId: string, candidateId: string, time: string | null) =>
-    request(`/events/${eventId}/roles/${roleId}/individual/${candidateId}`, { method: 'PUT', body: { time } }),
   availability: (eventId: string) => request<QuestionAvailability[]>(`/events/${eventId}/availability`),
 
   publicEvent: (id: string) => request<PublicEvent>(`/public/events/${id}`),

@@ -53,21 +53,5 @@ export const interviewRoutes = router()
     const { event } = await eventAccess(c, c.req.param('id'), 'operate')
     const role = roleOf(event, c.req.param('roleId'))
     checkSlot(event, time)
-    return ok(c, await c.get('repo').updateSchedule(event.id, role.id, (cur) => ({ time, individual: cur?.individual ?? {} })))
-  })
-  .put('/:id/roles/:roleId/individual/:candidateId', async (c) => {
-    const { time } = await body(c, scheduleTimeSchema)
-    const { event } = await eventAccess(c, c.req.param('id'), 'operate')
-    const role = roleOf(event, c.req.param('roleId'))
-    const repo = c.get('repo')
-    const cand = await repo.findCandidate(c.req.param('candidateId'))
-    if (!cand || cand.eventId !== event.id || cand.roleId !== role.id) throw new HttpError(404, '找不到這個角色的人選')
-    checkSlot(event, time)
-    return ok(
-      c,
-      await repo.updateSchedule(event.id, role.id, (cur) => {
-        const { [cand.id]: _old, ...rest } = cur?.individual ?? {}
-        return { time: cur?.time ?? null, individual: time === null ? rest : { ...rest, [cand.id]: time } }
-      }),
-    )
+    return ok(c, await c.get('repo').updateSchedule(event.id, role.id, () => ({ time })))
   })

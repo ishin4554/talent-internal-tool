@@ -1,6 +1,6 @@
 import { currentSlots, dayLabel, generateSlots, type Slot } from './availability.ts'
 import { isFinalStage } from './workflow.ts'
-import type { Candidate, FormField, RecruitEvent, RoleSchedule } from './types.ts'
+import type { Candidate, FormField, RecruitEvent } from './types.ts'
 
 /** Role interview scheduling (MIN-95): everyone of a role interviews together at one slot of the schedule question. */
 
@@ -43,11 +43,6 @@ export function suggestTime(tally: SlotTally[]): SlotTally | null {
   return best[0] ?? null
 }
 
-/** The slot a candidate interviews at: their individual time, else the role's confirmed time. */
-export function effectiveTime(schedule: Pick<RoleSchedule, 'time' | 'individual'> | undefined, candidateId: string): string | null {
-  return schedule?.individual[candidateId] ?? schedule?.time ?? null
-}
-
 /** Applicants who did not pick `time` on the schedule question. */
 export function unavailableFor<P extends Person>(field: FormField, people: P[], time: string): P[] {
   return people.filter((p) => !picksOf(field, p).includes(time))
@@ -66,14 +61,14 @@ export interface RoleInterview {
   role: { id: string; name: string }
   interviewers: { id: string; name: string; filled: boolean }[]
   candidates: { id: string; name: string; stageId: string }[]
-  /** Slots that matter for this role: someone can make it, or it is the chosen / an individual time. */
+  /** Slots that matter for this role: someone can make it, or it is the confirmed time. */
   tally: SlotTally[]
   /** The current user's slots when they interview this role; null otherwise. */
   mySlots: string[] | null
   suggestion: string | null
-  schedule: { time: string | null; individual: Record<string, string> }
-  /** Applicants who did not pick the confirmed time, with their own picks and individual time. */
-  unavailable: { id: string; name: string; slots: string[]; individual: string | null }[]
+  schedule: { time: string | null }
+  /** Applicants who did not pick the confirmed time, with the slots they did pick (shown to the operator only as information). */
+  unavailable: { id: string; name: string; slots: string[] }[]
 }
 
 export interface InterviewOverview {

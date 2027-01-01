@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { effectiveTime, formatSlot, roleCandidates, roleTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
-import type { FormField, RoleSchedule } from '../shared/types.ts'
+import { formatSlot, roleCandidates, roleTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
+import type { FormField } from '../shared/types.ts'
 import { makeCandidate, makeEvent } from './fixtures.ts'
 
 const field: FormField = {
@@ -54,14 +54,7 @@ describe('suggestTime', () => {
   })
 })
 
-describe('individual times', () => {
-  const schedule: RoleSchedule = { eventId: 'e1', roleId: 'r-pm', time: '2027-01-18T19:30', individual: { b: '2027-01-19T20:00' }, updatedAt: '' }
-  it('uses the individual time when there is one, else the role time', () => {
-    expect(effectiveTime(schedule, 'a')).toBe('2027-01-18T19:30')
-    expect(effectiveTime(schedule, 'b')).toBe('2027-01-19T20:00')
-    expect(effectiveTime(undefined, 'a')).toBeNull()
-    expect(effectiveTime({ ...schedule, time: null }, 'a')).toBeNull()
-  })
+describe('unavailable', () => {
   it('lists applicants who did not pick the role time', () => {
     const people = [person('a', 'r-pm', ['2027-01-18T19:30']), person('b', 'r-pm', ['2027-01-19T20:00']), person('c', 'r-pm', [])]
     expect(unavailableFor(field, people, '2027-01-18T19:30').map((c) => c.id)).toEqual(['b', 'c'])

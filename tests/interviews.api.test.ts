@@ -214,7 +214,7 @@ describe('interview scheduling', () => {
     expect(op.data.roles[1].interviewers[0].filled).toBe(false)
   })
 
-  it('operators confirm a time (any slot), see who cannot make it and give them an individual time', async () => {
+  it('operators confirm one time per role (any slot) and see who cannot make it', async () => {
     const { eventId, pmCk, opCk, apply } = await setup()
     await apply('a', 'PM 引水人', ['2027-01-18T19:30'])
     await apply('b', 'PM 引水人', ['2027-01-19T20:00'])
@@ -224,19 +224,18 @@ describe('interview scheduling', () => {
     expect((await confirm('2027-01-18T19:30')).status).toBe(200)
     let pm = (await call(`/api/events/${eventId}/interviews`, { cookie: opCk })).data.roles[0]
     expect(pm.schedule.time).toBe('2027-01-18T19:30')
-    expect(pm.unavailable.map((c: any) => c.name)).toEqual(['b'])
-    const b = pm.unavailable[0]
-    const individual = (candidateId: string, time: string | null) =>
-      call(`/api/events/${eventId}/roles/r-pm/individual/${candidateId}`, { method: 'PUT', cookie: opCk, body: { time } })
-    expect((await individual(b.id, '2027-01-19T20:00')).status).toBe(200)
+    expect(pm.schedule).toEqual({ time: '2027-01-18T19:30' })
+    expect(pm.unavailable).toEqual([{ id: expect.any(String), name: 'b', slots: ['2027-01-19T20:00'] }])
+    // Individual times were removed: the endpoint is gone
+    const gone = await call(`/api/events/${eventId}/roles/r-pm/individual/${pm.unavailable[0].id}`, { method: 'PUT', cookie: opCk, body: { time: null } })
+    expect(gone.status).toBe(404)
+    expect((await confirm(null)).status).toBe(200)
     pm = (await call(`/api/events/${eventId}/interviews`, { cookie: opCk })).data.roles[0]
-    expect(pm.schedule.individual).toEqual({ [b.id]: '2027-01-19T20:00' })
-    expect(pm.unavailable.map((c: any) => [c.name, c.individual])).toEqual([['b', '2027-01-19T20:00']])
-    const eng = (await call(`/api/events/${eventId}/roles/r-eng/individual/${b.id}`, { method: 'PUT', cookie: opCk, body: { time: null } }))
-    expect(eng.status).toBe(404)
+    expect(pm.schedule.time).toBeNull()
+    expect(pm.unavailable).toEqual([])
   })
 
-  it('transition emails carry the interview time and interviewers get one email per role and time', async () => {
+  it('transition emails carry the role time for everyone and interviewers get one email per role and time', async () => {
     const { eventId, opCk, apply } = await setup()
     await apply('a', 'PM 引水人', ['2027-01-18T19:30'])
     await apply('b', 'PM 引水人', ['2027-01-18T19:30'])
@@ -244,19 +243,17 @@ describe('interview scheduling', () => {
     await call(`/api/events/${eventId}/roles/r-pm/schedule`, { method: 'PUT', cookie: opCk, body: { time: '2027-01-18T19:30' } })
     const list = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data
     const id = (n: string) => list.find((c: any) => c.name === n).id
-    await call(`/api/events/${eventId}/roles/r-pm/individual/${id('c')}`, { method: 'PUT', cookie: opCk, body: { time: '2027-01-19T20:00' } })
+    // An individual time saved by an older version is ignored
+    await repo.updateSchedule(eventId, 'r-pm', () => ({ time: '2027-01-18T19:30', individual: { [id('c')]: '2027-01-19T20:00' } }) as never)
     for (const n of ['a', 'b', 'c']) {
       expect((await call(`/api/candidates/${id(n)}/move`, { method: 'POST', cookie: opCk, body: { toStageId: 's-interview' } })).status).toBe(200)
     }
     const outbox = (await call(`/api/events/${eventId}/outbox`, { cookie: opCk })).data
     const toA = outbox.find((m: any) => m.to === 'a@x.com')
     expect(toA).toMatchObject({ subject: 'PM 引水人 面試通知', body: 'a，面試時間：1/18（一）19:30–20:00', status: 'pending' })
-    expect(outbox.find((m: any) => m.to === 'c@x.com').body).toBe('c，面試時間：1/19（二）20:00–20:30')
-    const toPm = outbox.filter((m: any) => m.to === 'pm@m.org').map((m: any) => [m.subject, m.body]).sort()
-    expect(toPm).toEqual([
-      ['PM 引水人 面試 1/18（一）19:30–20:00', '候選人：a、b'],
-      ['PM 引水人 面試 1/19（二）20:00–20:30', '候選人：c'],
-    ])
+    expect(outbox.find((m: any) => m.to === 'c@x.com').body).toBe('c，面試時間：1/18（一）19:30–20:00')
+    const toPm = outbox.filter((m: any) => m.to === 'pm@m.org').map((m: any) => [m.subject, m.body])
+    expect(toPm).toEqual([['PM 引水人 面試 1/18（一）19:30–20:00', '候選人：a、b、c']])
   })
 })
 

@@ -4,7 +4,7 @@ import type { EventInput } from '../shared/eventConfig.ts'
 import { type Candidate, type EventPermission, type EventRole, type InterviewerSlots, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type RoleSchedule, type Score, type User } from '../shared/types.ts'
 import type { Db } from './db.ts'
 import {
-  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, planQueue, type Repo, withRole, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
+  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, nextSchedule, planQueue, type Repo, toSchedule, withRole, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
 } from './repo.ts'
 
 type Row = Record<string, unknown>
@@ -239,11 +239,11 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       return row
     },
     schedulesForEvent: async (eventId) =>
-      db.prepare('SELECT data FROM role_schedules WHERE event_id = ?').all(eventId).map((r) => parse<RoleSchedule>(r)!),
+      db.prepare('SELECT data FROM role_schedules WHERE event_id = ?').all(eventId).map((r) => toSchedule(parse<RoleSchedule>(r))!),
     updateSchedule: async (eventId, roleId, change) =>
       tx(() => {
-        const cur = parse<RoleSchedule>(db.prepare('SELECT data FROM role_schedules WHERE event_id = ? AND role_id = ?').get(eventId, roleId))
-        const next: RoleSchedule = { eventId, roleId, ...change(cur), updatedAt: now() }
+        const cur = toSchedule(parse<RoleSchedule>(db.prepare('SELECT data FROM role_schedules WHERE event_id = ? AND role_id = ?').get(eventId, roleId)))
+        const next = nextSchedule(eventId, roleId, cur, change, now())
         db.prepare(
           `INSERT INTO role_schedules (event_id, role_id, data) VALUES (?, ?, ?)
            ON CONFLICT(event_id, role_id) DO UPDATE SET data = excluded.data`,

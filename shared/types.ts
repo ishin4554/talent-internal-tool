@@ -204,13 +204,12 @@ export interface InterviewerSlots {
   updatedAt: string
 }
 
-/** The confirmed interview time of one role, plus individual times for applicants who cannot make it. */
+/** The confirmed interview time of one role: everyone of the role interviews together, there are no individual times. */
 export interface RoleSchedule {
   eventId: string
   roleId: string
   /** Slot id (e.g. 2027-01-18T19:00) of the schedule question; null = not confirmed yet. */
   time: string | null
-  individual: Record<string, string>
   updatedAt: string
 }
 

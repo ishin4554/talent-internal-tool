@@ -16,7 +16,7 @@ export type NewEmail = Omit<OutboxEmail, 'id' | 'createdAt' | 'status'>
 export type EmailPatch = Partial<Pick<OutboxEmail, 'to' | 'subject' | 'body' | 'status'>>
 export type ScoreInput = Omit<Score, 'id' | 'updatedAt'>
 export type SlotsInput = Omit<InterviewerSlots, 'updatedAt'>
-export type ScheduleChange = (current: RoleSchedule | null) => Pick<RoleSchedule, 'time' | 'individual'>
+export type ScheduleChange = (current: RoleSchedule | null) => Pick<RoleSchedule, 'time'>
 export interface RepoOptions {
   now?: () => string
 }
@@ -162,3 +162,16 @@ export function withRole(c: Candidate, roleId: string | null | undefined): Candi
   const { roleId: _old, ...rest } = c
   return roleId ? { ...rest, roleId } : rest
 }
+
+/**
+ * A stored role schedule with only the fields this version knows. Versions before the MIN-95 revision also stored
+ * individual times (`individual`); they are dropped on read, so they never reach mail or the UI.
+ */
+export function toSchedule(raw: RoleSchedule | null): RoleSchedule | null {
+  if (!raw) return null
+  return { eventId: raw.eventId, roleId: raw.roleId, time: typeof raw.time === 'string' ? raw.time : null, updatedAt: raw.updatedAt }
+}
+
+/** The stored schedule after `change`: always rebuilt from known fields, never carrying old ones along. */
+export const nextSchedule = (eventId: string, roleId: string, current: RoleSchedule | null, change: ScheduleChange, at: string): RoleSchedule =>
+  ({ eventId, roleId, time: change(current).time ?? null, updatedAt: at })

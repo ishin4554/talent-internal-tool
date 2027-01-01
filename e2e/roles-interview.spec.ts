@@ -125,7 +125,7 @@ test('招募角色：設定角色與面試官 → 報名選角色 → 面試官�
   await page.keyboard.press('Escape')
   await logout(page)
 
-  // 4. Operator: suggestion, confirm, individual time for who cannot make it
+  // 4. Operator: suggestion, confirm one time for the role, see who cannot make it
   await login(page, 'admin@mentorship.org')
   await page.goto(`/events/${eventId}`)
   await page.getByRole('link', { name: '面試安排' }).click()
@@ -138,21 +138,21 @@ test('招募角色：設定角色與面試官 → 報名選角色 → 面試官�
   const rest = pm.locator('.unavailable')
   await expect(rest).toContainText('排不進去的報名者（1）')
   await expect(rest).toContainText('張書瑜')
-  await rest.getByLabel('張書瑜的個別時間').selectOption({ label: '1/19（二）20:00–20:30' })
-  await expect(rest.getByLabel('張書瑜的個別時間')).toHaveValue('2027-01-19T20:00')
+  await expect(rest).toContainText('1/19（二）20:00–20:30')
+  await expect(rest.getByRole('combobox')).toHaveCount(0)
   await pause(page)
   await page.screenshot({ path: shot('roles-5-operator'), fullPage: true })
 
-  // 5. Move to interview: the candidate mail has the time; the interviewer gets one mail per time
+  // 5. Move to interview: every candidate mail has the role time; the interviewer gets one mail
   await moveAll(page, eventId, ['林以安', '陳柏宇', '張書瑜'], 'interview')
   await page.getByRole('link', { name: /待寄信件/ }).click()
   const toIvy = page.getByRole('article', { name: '信件：PM 引水人面試｜1/18（一）19:30–20:00' })
   await expect(toIvy).toContainText('judge@mentorship.org')
-  await expect(toIvy).toContainText('這場的候選人：林以安、陳柏宇')
-  await expect(page.getByRole('article', { name: '信件：PM 引水人面試｜1/19（二）20:00–20:30' })).toContainText('這場的候選人：張書瑜')
+  await expect(toIvy).toContainText('這場的候選人：林以安、陳柏宇、張書瑜')
+  await expect(page.getByRole('article', { name: /信件：PM 引水人面試/ })).toHaveCount(1)
   const toCand = page.getByRole('article').filter({ hasText: 'yian.r@example.com' })
   await expect(toCand).toContainText('邀請你參加PM 引水人面試，時間：1/18（一）19:30–20:00')
-  await expect(page.getByRole('article').filter({ hasText: 'shuyu.r@example.com' })).toContainText('時間：1/19（二）20:00–20:30')
+  await expect(page.getByRole('article').filter({ hasText: 'shuyu.r@example.com' })).toContainText('時間：1/18（一）19:30–20:00')
   await pause(page)
   await toCand.screenshot({ path: shot('roles-6-mail-candidate') })
   await toIvy.screenshot({ path: shot('roles-7-mail-interviewer') })

@@ -3,7 +3,7 @@ import { normalizeEvent } from '../shared/normalize.ts'
 import { type CollectionReference, type DocumentData, FieldValue, type Firestore, type Query } from '@google-cloud/firestore'
 import { type Candidate, type EventPermission, type EventRole, type InterviewerSlots, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type RoleSchedule, type Score, type User } from '../shared/types.ts'
 import {
-  byAdminThenEmail, type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, planQueue, type Repo, withRole, type RepoOptions, SESSION_TTL_MS,
+  byAdminThenEmail, type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, nextSchedule, planQueue, type Repo, toSchedule, withRole, type RepoOptions, SESSION_TTL_MS,
 } from './repo.ts'
 
 export interface FirestoreRepoOptions extends RepoOptions {
@@ -309,11 +309,11 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       return row
     },
     schedulesForEvent: async (eventId) =>
-      (await roleSchedules.where('eventId', '==', eventId).get()).docs.map((d) => parse<RoleSchedule>(d.data())!),
+      (await roleSchedules.where('eventId', '==', eventId).get()).docs.map((d) => toSchedule(parse<RoleSchedule>(d.data()))!),
     updateSchedule: (eventId, roleId, change) =>
       fs.runTransaction(async (t) => {
         const r = roleSchedules.doc(compositeId(eventId, roleId))
-        const next: RoleSchedule = { eventId, roleId, ...change(parse<RoleSchedule>((await t.get(r)).data())), updatedAt: now() }
+        const next = nextSchedule(eventId, roleId, toSchedule(parse<RoleSchedule>((await t.get(r)).data())), change, now())
         t.set(r, { eventId, data: JSON.stringify(next) })
         return next
       }),

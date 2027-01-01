@@ -1,5 +1,5 @@
 import { currentSlots } from '../shared/availability.ts'
-import { effectiveTime, formatSlot, type InterviewOverview, roleCandidates, type RoleInterview, roleTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
+import { formatSlot, type InterviewOverview, roleCandidates, type RoleInterview, roleTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
 import { findRole, interviewerRoles, rolesOf, scheduleField } from '../shared/roles.ts'
 import type { Candidate, EventRole, FormField, InterviewerSlots, RecruitEvent, RoleSchedule, User } from '../shared/types.ts'
 import type { MoveContext } from '../shared/workflow.ts'
@@ -19,20 +19,19 @@ function roleInterview(event: RecruitEvent, field: FormField | undefined, roleId
   const schedule = src.schedules.find((s) => s.roleId === role.id)
   const names = new Map(src.users.map((u) => [u.id, u.name]))
   const time = schedule?.time ?? null
-  const individual = schedule?.individual ?? {}
-  const keep = new Set([time, ...Object.values(individual)])
+
   const tally = field ? roleTally(field, people, slots, role.interviewerIds) : []
   return {
     role: { id: role.id, name: role.name },
     interviewers: role.interviewerIds.map((id) => ({ id, name: names.get(id) ?? '已刪除使用者', filled: slots.some((s) => s.userId === id) })),
     candidates: people.map((p) => ({ id: p.id, name: p.name, stageId: p.stageId })),
-    tally: tally.filter((s) => s.candidateIds.length > 0 || s.interviewerIds.length > 0 || keep.has(s.id)),
+    tally: tally.filter((s) => s.candidateIds.length > 0 || s.interviewerIds.length > 0 || s.id === time),
     mySlots: role.interviewerIds.includes(userId) ? (slots.find((s) => s.userId === userId)?.slots ?? []) : null,
     suggestion: suggestTime(tally)?.id ?? null,
-    schedule: { time, individual },
+    schedule: { time },
     unavailable: field && time
       ? unavailableFor(field, people, time).map((p) => ({
-          id: p.id, name: p.name, individual: individual[p.id] ?? null,
+          id: p.id, name: p.name,
           slots: field.availability ? currentSlots(field.availability, p.answers[field.key]) : [],
         }))
       : [],
@@ -58,7 +57,8 @@ export async function moveContext(repo: Repo, event: RecruitEvent, cand: Candida
   const role = findRole(event, cand.roleId)
   if (!role) return { interviewTime: '', interviewerEmails: [] }
   const [schedules, users, perms] = await Promise.all([repo.schedulesForEvent(event.id), repo.listUsers(), repo.listPermissions()])
-  const time = effectiveTime(schedules.find((s) => s.roleId === role.id), cand.id)
+  // One time per role: everyone of the role interviews together.
+  const time = schedules.find((s) => s.roleId === role.id)?.time ?? null
   // Only interviewers who can still open the event get its applicants' details by mail.
   const members = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
   const emails = new Map(users.filter((u) => u.isAdmin || members.has(u.id)).map((u) => [u.id, u.email]))
