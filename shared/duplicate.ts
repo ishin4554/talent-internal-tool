@@ -11,7 +11,7 @@ const TITLE_MAX = 120
  * repeat across events never mix data, and transitions keep pointing at the right stages.
  */
 export function duplicateEventInput(event: RecruitEvent, { keepInterviewers = true } = {}): EventInput {
-  const { id: _id, createdAt: _createdAt, ...config } = structuredClone(event)
+  const { id: _id, createdAt: _createdAt, revokedInterviewerIds: _revoked, ...config } = structuredClone(event)
   const title = `${event.title.slice(0, TITLE_MAX - COPY_SUFFIX.length)}${COPY_SUFFIX}`
   // Roles are config and always copied; who interviews them follows the "copy members" choice (MIN-95).
   const roles = config.roles && !keepInterviewers ? config.roles.map((r) => ({ ...r, interviewerIds: [] })) : config.roles

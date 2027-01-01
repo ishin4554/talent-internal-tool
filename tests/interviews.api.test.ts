@@ -129,7 +129,7 @@ describe('roles in event config', () => {
     const { eventId, opCk } = await setup()
     const staff = await call(`/api/events/${eventId}/staff`, { cookie: opCk })
     expect(staff.data.map((u: any) => u.email)).toContain('out@m.org')
-    expect(Object.keys(staff.data[0]).sort()).toEqual(['email', 'id', 'name', 'role'])
+    expect(Object.keys(staff.data[0]).sort()).toEqual(['email', 'id', 'name', 'revoked', 'role'])
   })
 
   it('cannot delete a role someone applied for', async () => {
@@ -285,6 +285,20 @@ describe('revoked interviewers', () => {
     await call(`/api/candidates/${cand.id}/move`, { method: 'POST', cookie: opCk, body: { toStageId: 's-interview' } })
     const outbox = (await call(`/api/events/${eventId}/outbox`, { cookie: opCk })).data
     expect(outbox.map((m: any) => m.to)).toEqual(['e1@x.com'])
+  })
+
+  it('a settings page loaded before the revocation cannot appoint (and re-grant) them; an admin grant lifts that', async () => {
+    const { eventId, adminCk, opCk, ids } = await setup()
+    const stale = (await call(`/api/events/${eventId}`, { cookie: opCk })).data
+    await call(`/api/admin/users/${ids.engId}/permissions`, { method: 'PUT', body: { eventId, role: null }, cookie: adminCk })
+    const { id: _i, createdAt: _c2, role: _r, candidateCount: _n, ...input } = stale
+    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: { ...input, revokedInterviewerIds: [] } })
+    expect(saved.data.roles[1].interviewerIds).toEqual([])
+    const perms = async () => (await call('/api/admin/users', { cookie: adminCk })).data.find((u: any) => u.id === ids.engId).permissions
+    expect(await perms()).toEqual([])
+    await call(`/api/admin/users/${ids.engId}/permissions`, { method: 'PUT', body: { eventId, role: 'scorer' }, cookie: adminCk })
+    const again = await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: input })
+    expect(again.data.roles[1].interviewerIds).toEqual([ids.engId])
   })
 
   it('does not mail an interviewer who lost access by other means', async () => {

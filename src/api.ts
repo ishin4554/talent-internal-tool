@@ -33,7 +33,7 @@ export type CandidateDetail = {
 /** Stats for one time question (可面試時段) on the application form. */
 export type QuestionAvailability = { key: string; label: string; survey: AvailabilityConfig; summary: AvailabilitySummary }
 export type AdminUser = User & { permissions: { eventId: string; role: EventRole }[] }
-export type StaffUser = Pick<User, 'id' | 'name' | 'email'> & { role: EventRole | null }
+export type StaffUser = Pick<User, 'id' | 'name' | 'email'> & { role: EventRole | null; revoked: boolean }
 export type { InterviewOverview, RoleInterview } from '../shared/interviewSchedule.ts'
 export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd' | 'headcount' | 'formFields'>
 

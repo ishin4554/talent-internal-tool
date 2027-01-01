@@ -8,8 +8,12 @@ import type { Repo } from './repo.ts'
  * Role settings on save (MIN-95): the role question follows the roles, interviewers must be existing users and a role
  * someone applied for cannot be removed. Returns the input to validate and store.
  */
-export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Candidate[] = []): Promise<EventInput> {
-  const input = syncRoleField(raw)
+export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Candidate[] = [], current?: RecruitEvent): Promise<EventInput> {
+  // Never taken from the request: only admins change who is revoked.
+  const { revokedInterviewerIds: _ignored, ...submitted } = raw
+  const revoked = new Set(current?.revokedInterviewerIds ?? [])
+  const cleaned = { ...submitted, roles: submitted.roles?.map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => !revoked.has(id)) })) }
+  const input: EventInput = syncRoleField(submitted.roles ? cleaned : submitted)
   const roles = rolesOf(input)
   const wanted = [...new Set(roles.flatMap((r) => r.interviewerIds))]
   if (wanted.length > 0) {
@@ -19,7 +23,7 @@ export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Cand
   const kept = new Set(roles.map((r) => r.id))
   const orphan = candidates.find((c) => c.roleId && !kept.has(c.roleId))
   if (orphan) throw new HttpError(400, `仍有人報名要刪除的角色（${orphan.answers.appliedRole ?? orphan.roleId}），不能刪除`)
-  return input
+  return current?.revokedInterviewerIds?.length ? { ...input, revokedInterviewerIds: current.revokedInterviewerIds } : input
 }
 
 const interviewerIds = (e: Pick<RecruitEvent, 'roles'>) => new Set(rolesOf(e).flatMap((r) => r.interviewerIds))
@@ -39,11 +43,24 @@ export async function grantInterviewers(repo: Repo, event: RecruitEvent, before?
   await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
 }
 
-/** Take a user off the interviewer lists, of one event or (eventId omitted) all events: their access was revoked. */
-export async function removeInterviewer(repo: Repo, userId: string, eventId?: string): Promise<void> {
-  const events = eventId ? [await repo.findEvent(eventId)].filter((e) => e !== null) : await repo.listEvents()
-  const affected = events.filter((e) => interviewerIds(e).has(userId))
-  await Promise.all(
-    affected.map((e) => repo.saveEvent({ ...e, roles: rolesOf(e).map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => id !== userId) })) })),
-  )
+const withoutInterviewer = (e: RecruitEvent, userId: string): RecruitEvent =>
+  e.roles ? { ...e, roles: e.roles.map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => id !== userId) })) } : e
+
+/** A deleted user stops interviewing everywhere (ids are never reused, so nothing to remember). */
+export async function removeDeletedInterviewer(repo: Repo, userId: string): Promise<void> {
+  const affected = (await repo.listEvents()).filter((e) => interviewerIds(e).has(userId))
+  await Promise.all(affected.map((e) => repo.saveEvent(withoutInterviewer(e, userId))))
+}
+
+/**
+ * An admin changed `userId`'s permission on the event. Revoking takes them off the interviewer lists and remembers it,
+ * so a settings page loaded earlier cannot appoint (and re-grant) them again; granting any permission forgets that.
+ */
+export async function syncRevocation(repo: Repo, userId: string, eventId: string, revoked: boolean): Promise<void> {
+  const event = await repo.findEvent(eventId)
+  if (!event) return
+  const others = (event.revokedInterviewerIds ?? []).filter((id) => id !== userId)
+  const next = revoked ? { ...withoutInterviewer(event, userId), revokedInterviewerIds: [...others, userId] } : { ...event, revokedInterviewerIds: others }
+  if (!revoked && others.length === (event.revokedInterviewerIds ?? []).length) return
+  await repo.saveEvent(next)
 }
