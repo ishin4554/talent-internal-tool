@@ -22,6 +22,10 @@ export interface ConfigIssue {
   target?: IssueTarget
 }
 
+/** Variables of the removed time survey stage (MIN-62); they would silently render empty. */
+const REMOVED_VARS = ['availabilityLink', 'availabilityDeadline']
+const removedVars = (a: EmailAction) => REMOVED_VARS.filter((v) => new RegExp(`\\{\\{\\s*${v}\\s*\\}\\}`).test(`${a.subject}\n${a.body}`))
+
 /** Config problems with the item each one belongs to; empty array means valid. */
 export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   const issues: ConfigIssue[] = []
@@ -58,6 +62,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   }
   const checkActions = (actions: EmailAction[], target: IssueTarget) => {
     for (const a of actions) {
+      for (const v of removedVars(a)) add(`信件用了已移除的 {{${v}}}（時間調查連結改成報名表的「可面試時段」題），請從內容拿掉`, target)
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       if (to.length === 0) add('寄信動作缺少收件人', target)

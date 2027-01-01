@@ -130,7 +130,10 @@ export function summarizeAvailability(field: FormField, people: Person[]): Avail
     .filter(answered)
     .map((p) => ({ candidateId: p.id, name: p.name, slots: field.availability ? currentSlots(field.availability, p.answers[field.key]) : [] }))
   const notSubmitted = people.filter((p) => !answered(p)).map((p) => ({ candidateId: p.id, name: p.name }))
-  const slots = all.map((s) => ({ ...s, candidateIds: respondents.filter((r) => r.slots.includes(s.id)).map((r) => r.candidateId) }))
+  // Index once per pick (not per slot × respondent): a full 31-day, 15-minute grid has ~3,000 slots.
+  const bySlot = new Map<string, string[]>()
+  for (const r of respondents) for (const id of r.slots) bySlot.set(id, [...(bySlot.get(id) ?? []), r.candidateId])
+  const slots = all.map((s) => ({ ...s, candidateIds: bySlot.get(s.id) ?? [] }))
   return { slots, maxCount: Math.max(0, ...slots.map((s) => s.candidateIds.length)), respondents, notSubmitted }
 }
 

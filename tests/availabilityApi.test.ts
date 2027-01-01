@@ -180,7 +180,16 @@ describe('an event saved with an old time survey stage (MIN-62)', () => {
     // An old page may still send the stage survey back: accepted, and dropped.
     const { id: _i, createdAt: _cr, role: _r, ...rest } = got.data
     const sent = { ...rest, stages: rest.stages.map((s: { id: string }) => (s.id === 's-time' ? { ...s, availability: { ...survey, linkTtlDays: 7 } } : s)) }
-    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', body: sent, cookie: adminCk })
+    // The old link variable would render empty, so saving asks to remove it first.
+    const blocked = await call(`/api/events/${eventId}`, { method: 'PUT', body: sent, cookie: adminCk })
+    expect(blocked.status).toBe(400)
+    expect(blocked.error).toContain('{{availabilityLink}}')
+    const cleaned = {
+      ...sent,
+      transitions: sent.transitions.map((t: { id: string; actions: { body: string }[] }) =>
+        t.id === 't-time' ? { ...t, actions: t.actions.map((a) => ({ ...a, body: '請等候通知' })) } : t),
+    }
+    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', body: cleaned, cookie: adminCk })
     expect(saved.status).toBe(200)
     expect(saved.data.stages.at(-1)).not.toHaveProperty('availability')
 
@@ -188,7 +197,7 @@ describe('an event saved with an old time survey stage (MIN-62)', () => {
     const ming = await idOf(eventId, 'ming@x.com')
     const moved = await call(`/api/candidates/${ming}/move`, { method: 'POST', body: { toStageId: 's-time' }, cookie: adminCk })
     expect(moved.status).toBe(200)
-    expect(moved.data.emails[0].body).toBe('')
+    expect(moved.data.emails[0].body).toBe('請等候通知')
     expect((await call(`/api/candidates/${ming}`, { cookie: adminCk })).status).toBe(200)
     const stats = await call(`/api/events/${eventId}/availability`, { cookie: adminCk })
     expect(stats.data.map((q: { key: string }) => q.key)).toEqual(['slots', 'second'])

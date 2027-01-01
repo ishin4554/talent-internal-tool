@@ -33,6 +33,7 @@ function checkMulti(field: FormField, raw: unknown): FieldCheck {
 function checkSlots(field: FormField, raw: unknown): FieldCheck {
   const picked = raw === undefined || raw === null || raw === '' ? [] : raw
   if (!Array.isArray(picked) || picked.length > MAX_PICKS || !picked.every((v) => typeof v === 'string')) return { error: '答案格式不正確' }
+  if (picked.length === 0) return field.required ? { error: '至少選一個時段' } : {}
   if (!field.availability) return { error: '這題的時段還沒設定好' }
   const clean = sanitizeSlots(field.availability, picked)
   if (!clean.ok) return { error: clean.error }

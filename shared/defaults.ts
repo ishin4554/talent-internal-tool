@@ -44,7 +44,7 @@ export function defaultEventInput(): EventInput {
             type: 'email',
             recipient: 'candidate',
             subject: '{{event}}｜面試邀請',
-            body: '{{name}} 你好，\n\n謝謝你報名{{event}}，想邀請你參加面試，我們會再寄送時間調查。\n\n招募組',
+            body: '{{name}} 你好，\n\n謝謝你報名{{event}}，想邀請你參加面試，我們會依你在報名表填的時段安排，再寄送面試時間與方式。\n\n招募組',
           },
         ],
       },

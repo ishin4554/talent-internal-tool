@@ -108,6 +108,11 @@ describe('answer validation', () => {
     expect(r.ok).toBe(true)
   })
 
+  it('an optional question never blocks an application, even with broken settings', () => {
+    const broken = { ...field, required: false, availability: undefined }
+    expect(validateSubmission([...baseFields, broken], { ...base }).ok).toBe(true)
+  })
+
   it('sanitizeSlots works on its own', () => {
     expect(sanitizeSlots(cfg, ['2027-01-18T19:30', '2027-01-18T19:00'])).toEqual({ ok: true, value: ['2027-01-18T19:00', '2027-01-18T19:30'] })
     expect(sanitizeSlots(cfg, ['2027-01-18T18:30']).ok).toBe(false)
@@ -227,6 +232,21 @@ describe('old time survey stages (MIN-62) still load', () => {
   it('an old event passes the config check once normalized', () => {
     const { id: _i, createdAt: _c, ...input } = normalizeEvent(legacy)
     expect(eventConfigIssues(input)).toEqual([])
+  })
+
+  it('flags emails that still use the removed link variables', () => {
+    const { id: _i, createdAt: _c, ...input } = normalizeEvent(legacy)
+    const withLink = {
+      ...input,
+      transitions: input.transitions.map((t) =>
+        t.id === 't1' ? { ...t, actions: [{ ...t.actions[0], body: '請在 {{ availabilityDeadline }} 前填：{{availabilityLink}}' }] } : t),
+    }
+    const issues = eventConfigIssues(withLink)
+    expect(issues.map((i) => i.message)).toEqual([
+      expect.stringContaining('{{availabilityLink}}'),
+      expect.stringContaining('{{availabilityDeadline}}'),
+    ])
+    expect(issues[0].target).toEqual({ kind: 'transition', id: 't1' })
   })
 
   it('the API schema strips a stage survey sent by an old page', async () => {
