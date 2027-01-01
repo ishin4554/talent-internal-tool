@@ -25,7 +25,7 @@ export function InterviewTimeCard({ event, candidate }: Props) {
   if (q.error) return <p className="error small">{q.error}</p>
   const entry = q.data?.roles.find((r) => r.role.id === role.id)
   if (!q.data || !entry || entry.mySlots === null) return null
-  return <TimeForm key={entry.mySlots.join()} eventId={event.id} overview={q.data} entry={entry} onSaved={q.reload} />
+  return <TimeForm key={entry.role.id} eventId={event.id} overview={q.data} entry={entry} onSaved={q.reload} />
 }
 
 function TimeForm({ eventId, overview, entry, onSaved }: { eventId: string; overview: InterviewOverview; entry: RoleInterview; onSaved: () => Promise<void> }) {

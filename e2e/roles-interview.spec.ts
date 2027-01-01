@@ -31,7 +31,7 @@ async function moveAll(page: Page, eventId: string, names: string[], to: string)
 test('招募角色：設定角色與面試官 → 報名選角色 → 面試官打分並填時間 → 操作者確認時間與個別時間 → 換關信', async ({ page }) => {
   mkdirSync(SHOTS, { recursive: true })
   await login(page, 'admin@mentorship.org')
-  const leo = await page.request.post('/api/admin/users', { data: { email: 'leo@mentorship.org', name: '面試官 Leo' } })
+  const leo = await page.request.post('/api/admin/users', { data: { email: 'leo.roles@mentorship.org', name: '面試官 Leo' } })
   expect(leo.status()).toBe(201)
   const created = await page.request.post('/api/events', {
     data: { ...defaultEventInput(), title: TITLE, status: 'open', headcount: 4, formFields: [...defaultEventInput().formFields, when] },
@@ -46,7 +46,7 @@ test('招募角色：設定角色與面試官 → 報名選角色 → 面試官�
   await roles.getByLabel('角色名稱').nth(0).fill('PM 引水人')
   await roles.getByLabel('角色名稱').nth(1).fill('工程引水人')
   await roles.getByLabel('指定PM 引水人的面試官').selectOption({ label: '面試官 Ivy（judge@mentorship.org）' })
-  await roles.getByLabel('指定工程引水人的面試官').selectOption({ label: '面試官 Leo（leo@mentorship.org）' })
+  await roles.getByLabel('指定工程引水人的面試官').selectOption({ label: '面試官 Leo（leo.roles@mentorship.org）' })
   await expect(roles.getByText('面試官 Ivy 目前沒有這場招募的權限，儲存後會自動成為「打分者」')).toBeVisible()
   await expect(roles).toContainText('面試時間會依報名表的「可以面試的時段」彙整')
   // The role question appears on the form as a system question whose options follow the roles
@@ -72,7 +72,7 @@ test('招募角色：設定角色與面試官 → 報名選角色 → 面試官�
   await expect(page.getByText('設定已儲存')).toBeVisible()
   const users = (await (await page.request.get('/api/admin/users')).json()).data as { email: string; permissions: { eventId: string; role: string }[] }[]
   expect(users.find((u) => u.email === 'judge@mentorship.org')!.permissions.find((p) => p.eventId === eventId)?.role).toBe('scorer')
-  expect(users.find((u) => u.email === 'leo@mentorship.org')!.permissions.find((p) => p.eventId === eventId)?.role).toBe('scorer')
+  expect(users.find((u) => u.email === 'leo.roles@mentorship.org')!.permissions.find((p) => p.eventId === eventId)?.role).toBe('scorer')
 
   // 2. Public form: a required single-choice role question
   await page.goto(`/apply/${eventId}`)

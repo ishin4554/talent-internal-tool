@@ -50,16 +50,16 @@ function RolePlan({ eventId, field, entry, onSelect, onChanged }: RoleProps) {
   const suggestion = entry.suggestion ? bySlot.get(entry.suggestion) : undefined
   const confirmed = entry.schedule.time
   const [choice, setChoice] = useState(confirmed ?? entry.suggestion ?? '')
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const choices = entry.tally.filter((s) => s.candidateIds.length > 0 || s.interviewerIds.length > 0 || s.id === confirmed)
 
   async function confirm(time: string | null) {
+    setError(null)
     try {
       await api.confirmTime(eventId, entry.role.id, time)
-      setMsg({ kind: 'ok', text: time ? `已確認面試時間：${formatSlot(field, time)}` : '已取消確認' })
       await onChanged()
     } catch (err) {
-      setMsg({ kind: 'error', text: err instanceof Error ? err.message : '儲存失敗' })
+      setError(err instanceof Error ? err.message : '儲存失敗')
     }
   }
 
@@ -107,11 +107,11 @@ function RolePlan({ eventId, field, entry, onSelect, onChanged }: RoleProps) {
         {confirmed && <button className="link-btn" onClick={() => confirm(null)}>取消確認</button>}
       </div>
       {confirmed ? (
-        <p className="notice small">已確認：{formatSlot(field, confirmed)}</p>
+        <p className="notice small" role="status">已確認：{formatSlot(field, confirmed)}。之後把人選拉到面試階段，換關信會帶入這個時間。</p>
       ) : (
         <p className="muted small">還沒確認。確認前，換關信的 {'{{interviewTime}}'} 會是空白。</p>
       )}
-      {msg && <p className={msg.kind === 'ok' ? 'notice small' : 'error small'} role="status">{msg.text}</p>}
+      {error && <p className="error small" role="alert">{error}</p>}
       {confirmed && <Unavailable eventId={eventId} field={field} entry={entry} onSelect={onSelect} onChanged={onChanged} />}
     </section>
   )
