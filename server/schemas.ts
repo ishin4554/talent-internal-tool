@@ -56,6 +56,7 @@ export const eventSchema = z.object({
 })
 
 const slotId = text(16)
+export const assignRoleSchema = z.object({ candidateIds: z.array(id).min(1).max(500), roleId: id.nullable() })
 export const mySlotsSchema = z.object({ slots: z.array(slotId).max(3000) })
 export const scheduleTimeSchema = z.object({ time: slotId.nullable() })
 

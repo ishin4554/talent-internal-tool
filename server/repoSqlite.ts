@@ -4,7 +4,7 @@ import type { EventInput } from '../shared/eventConfig.ts'
 import { type Candidate, type EventPermission, type EventRole, type InterviewerSlots, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type RoleSchedule, type Score, type User } from '../shared/types.ts'
 import type { Db } from './db.ts'
 import {
-  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, planQueue, type Repo, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
+  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, planQueue, type Repo, withRole, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
 } from './repo.ts'
 
 type Row = Record<string, unknown>
@@ -185,8 +185,10 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
     saveCandidate: async (c) => saveCandidate(c),
     async commitMove(next, expectedStageId, emails) {
       return tx(() => {
-        if (findCandidate(next.id)?.stageId !== expectedStageId) return null
-        saveCandidate(next)
+        const stored = findCandidate(next.id)
+        if (stored?.stageId !== expectedStageId) return null
+        // The role may have been assigned since the mover read the candidate: keep the stored one.
+        saveCandidate(withRole(next, stored.roleId))
         const keys = [...new Set(emails.flatMap((e) => (e.group ? [e.group.key] : [])))]
         const byKey = db.prepare("SELECT data FROM outbox WHERE event_id = ? AND json_extract(data, '$.group.key') = ? ORDER BY created_at")
         const pending = keys.flatMap((k) => byKey.all(next.eventId, k).map((r) => parse<OutboxEmail>(r)!))
@@ -194,6 +196,13 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
         return [...merged.map(saveEmail), ...fresh.map(insertEmail)]
       })
     },
+    setCandidateRoles: async (eventId, ids, roleId) =>
+      tx(() =>
+        [...new Set(ids)].flatMap((id) => {
+          const c = findCandidate(id)
+          return c && c.eventId === eventId ? [saveCandidate(withRole(c, roleId))] : []
+        }),
+      ),
     claimApplyMail: async (eventId, email) =>
       db.prepare('INSERT OR IGNORE INTO apply_mail (event_id, email, at) VALUES (?, ?, ?)').run(eventId, email.toLowerCase(), now()).changes === 1,
 

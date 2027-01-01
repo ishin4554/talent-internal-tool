@@ -1,12 +1,12 @@
 import { answerFields, formatAnswer } from '../../shared/answers.ts'
 import { currentSlots, dayLabel, slotRanges } from '../../shared/availability.ts'
 import type { AnswerValue, FormField } from '../../shared/types.ts'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { api, type EventWithRole } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
 import { MailItem } from './MailItem.tsx'
 import { MoveActions } from './MoveActions.tsx'
-import { findRole } from '../../shared/roles.ts'
+import { findRole, hasRoles, rolesOf, UNASSIGNED } from '../../shared/roles.ts'
 import { InterviewTimeCard } from './InterviewTimeCard.tsx'
 import { ScorePanel } from './ScorePanel.tsx'
 
@@ -61,8 +61,9 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
               {data.candidate.duplicate && <p className="error small">這個 Email 先前已報名過，請確認是否為同一人或冒名。</p>}
               <p>
                 目前狀態：<strong>{stageName(data.candidate.stageId)}</strong>
-                {findRole(event, data.candidate.roleId) && <span className="tag">{findRole(event, data.candidate.roleId)!.name}</span>}
+                {!canOperate && findRole(event, data.candidate.roleId) && <span className="tag">{findRole(event, data.candidate.roleId)!.name}</span>}
               </p>
+              {canOperate && hasRoles(event) && <RoleSelect event={event} candidateId={data.candidate.id} roleId={data.candidate.roleId} onChanged={refreshAll} />}
             </header>
             {canOperate && (
               <MoveActions candidate={data.candidate} event={event} targets={data.allowedTargets} onMoved={refreshAll} />
@@ -102,6 +103,34 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
           </>
         )}
       </aside>
+    </div>
+  )
+}
+
+/** Operators set or change the applicant's role here (applicants from before the event had roles show 未指定). */
+function RoleSelect({ event, candidateId, roleId, onChanged }: { event: EventWithRole; candidateId: string; roleId?: string; onChanged: () => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null)
+  const current = findRole(event, roleId)?.id ?? ''
+  async function change(next: string) {
+    setError(null)
+    try {
+      await api.assignRole(event.id, [candidateId], next || null)
+      await onChanged()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '指定失敗')
+    }
+  }
+  return (
+    <div className="panel-role">
+      <label className="inline">
+        角色
+        <select aria-label="人選的角色" value={current} onChange={(e) => void change(e.target.value)}>
+          <option value="">{UNASSIGNED}</option>
+          {rolesOf(event).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+      </label>
+      {!current && <span className="muted small">　指定角色後才會納入該角色的時段彙整和面試安排</span>}
+      {error && <p className="error small">{error}</p>}
     </div>
   )
 }

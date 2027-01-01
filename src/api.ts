@@ -70,6 +70,8 @@ export const api = {
   setPermission: (userId: string, eventId: string, role: EventRole | null) =>
     request(`/admin/users/${userId}/permissions`, { method: 'PUT', body: { eventId, role } }),
 
+  assignRole: (eventId: string, candidateIds: string[], roleId: string | null) =>
+    request<{ updated: number }>(`/events/${eventId}/assign-role`, { method: 'POST', body: { candidateIds, roleId } }),
   staff: (eventId: string) => request<StaffUser[]>(`/events/${eventId}/staff`),
   interviews: (eventId: string) => request<InterviewOverview>(`/events/${eventId}/interviews`),
   saveMySlots: (eventId: string, roleId: string, slots: string[]) =>

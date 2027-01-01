@@ -5,7 +5,7 @@ import type { RecruitEvent } from '../../shared/types.ts'
 import { eventAccess } from '../access.ts'
 import { body, HttpError, ok, router } from '../http.ts'
 import { interviewOverview } from '../interviews.ts'
-import { mySlotsSchema, scheduleTimeSchema } from '../schemas.ts'
+import { assignRoleSchema, mySlotsSchema, scheduleTimeSchema } from '../schemas.ts'
 
 function roleOf(event: RecruitEvent, roleId: string) {
   const role = findRole(event, roleId)
@@ -28,6 +28,14 @@ export const interviewRoutes = router()
   .get('/:id/interviews', async (c) => {
     const { event, role } = await eventAccess(c, c.req.param('id'), 'view')
     return ok(c, await interviewOverview(c.get('repo'), event, role, c.get('user').id))
+  })
+  .post('/:id/assign-role', async (c) => {
+    // Applicants from before the event had roles (未指定) get one here; also used to correct a role.
+    const { candidateIds, roleId } = await body(c, assignRoleSchema)
+    const { event } = await eventAccess(c, c.req.param('id'), 'operate')
+    if (roleId !== null) roleOf(event, roleId)
+    const updated = await c.get('repo').setCandidateRoles(event.id, candidateIds, roleId)
+    return ok(c, { updated: updated.length })
   })
   .put('/:id/roles/:roleId/my-slots', async (c) => {
     const { slots } = await body(c, mySlotsSchema)

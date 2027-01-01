@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { validateEventConfig } from '../shared/eventConfig.ts'
 import { canSeeCandidate, interviewerRoles, ROLE_FIELD_KEY, roleIdForAnswer, roleNameOf, scheduleField, syncRoleField } from '../shared/roles.ts'
 import type { FormField, RecruitRole } from '../shared/types.ts'
+import { filterCandidates } from '../shared/filter.ts'
+import { NO_ROLE } from '../shared/roles.ts'
 import { makeCandidate, makeEvent } from './fixtures.ts'
 
 const roles: RecruitRole[] = [
@@ -123,5 +125,14 @@ describe('role config validation', () => {
       i === 0 ? { ...t, actions: [{ type: 'email' as const, recipient: 'interviewers' as const, subject: 's', body: 'b' }] } : t,
     )
     expect(validateEventConfig(input({ transitions }))).toContain('寄信對象選了「該角色的面試官」，但這場招募還沒有設定角色')
+  })
+})
+
+describe('role filter', () => {
+  const list = [makeCandidate({ id: 'a', roleId: 'r-pm' }), makeCandidate({ id: 'b' }), makeCandidate({ id: 'c', roleId: 'r-eng' })]
+  it('filters by role id, or applicants without a role', () => {
+    expect(filterCandidates(list, { roleId: 'r-pm' }).map((c) => c.id)).toEqual(['a'])
+    expect(filterCandidates(list, { roleId: NO_ROLE }).map((c) => c.id)).toEqual(['b'])
+    expect(filterCandidates(list, { roleId: '' }).map((c) => c.id)).toEqual(['a', 'b', 'c'])
   })
 })

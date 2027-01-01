@@ -442,3 +442,9 @@ details.scorecard-past[open] > summary { margin-bottom: 8px; }
 .confirm-row .field { min-width: 360px; margin: 0; }
 .warn-text { color: var(--signal); }
 .unavailable h3 { margin: 8px 0 4px; }
+.unassigned { color: var(--signal); font-weight: 600; }
+.role-bulk { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; background: var(--buoy-soft); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+.role-bulk-actions { display: inline-flex; gap: 8px; align-items: center; }
+.role-bulk .notice, .role-bulk .error { flex-basis: 100%; margin: 0; }
+.pick-col { width: 36px; text-align: center; }
+.panel-role { margin-top: 6px; }

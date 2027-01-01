@@ -5,6 +5,10 @@ import type { Candidate, EventRole, FormField, RecruitEvent, RecruitRole } from 
 /** Key of the system question that asks which role the applicant applies for. */
 export const ROLE_FIELD_KEY = 'appliedRole'
 const ROLE_FIELD_LABEL = '報名角色'
+/** Shown for an applicant without a role (applied before the event had roles). */
+export const UNASSIGNED = '未指定'
+/** Filter value for applicants without a role. */
+export const NO_ROLE = '__none'
 
 type WithRoles = { roles?: RecruitRole[]; formFields: FormField[] }
 

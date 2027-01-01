@@ -89,6 +89,12 @@ export interface Repo {
   commitMove(next: Candidate, expectedStageId: string, emails: NewEmail[]): Promise<OutboxEmail[] | null>
 
   /**
+   * Atomically set (or, with null, clear) the role of the given candidates of `eventId`; ids of other events or unknown
+   * ids are skipped. Returns the updated candidates.
+   */
+  setCandidateRoles(eventId: string, candidateIds: string[], roleId: string | null): Promise<Candidate[]>
+
+  /**
    * Atomically mark that the application emails for (event, applicant email) were sent; false if already marked.
    * Keeps a public form from mailing the same address twice, even for simultaneous submissions.
    */
@@ -149,4 +155,10 @@ export function planQueue(pending: OutboxEmail[], emails: NewEmail[]): { merged:
     else fresh.push(e)
   }
   return { merged: [...merged.values()], fresh }
+}
+
+/** `c` with `roleId` set, or without the key when null (未指定). */
+export function withRole(c: Candidate, roleId: string | null | undefined): Candidate {
+  const { roleId: _old, ...rest } = c
+  return roleId ? { ...rest, roleId } : rest
 }

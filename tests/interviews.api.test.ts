@@ -328,3 +328,44 @@ describe('revoked interviewers', () => {
     expect(outbox.map((m: any) => m.to)).toEqual(['p1@x.com'])
   })
 })
+
+describe('roles added after people applied', () => {
+  it('operators assign a role to unassigned applicants in bulk; they then count for that role', async () => {
+    const adminCk = await login('admin@m.org')
+    const ev = (await call('/api/events', { method: 'POST', body: { ...plainInput, formFields: [...plainInput.formFields, when] }, cookie: adminCk })).data
+    for (const n of ['old1', 'old2', 'old3']) {
+      await call(`/api/public/events/${ev.id}/apply`, { method: 'POST', body: { answers: { name: n, email: `${n}@x.com`, track: 'PM', agree: true, when: ['2027-01-18T19:00'] } } })
+    }
+    const sc = (await call('/api/admin/users', { method: 'POST', body: { email: 'pm@m.org', name: 'PM' }, cookie: adminCk })).data
+    const { id: _i, createdAt: _c2, role: _r, candidateCount: _n, ...input } = (await call(`/api/events/${ev.id}`, { cookie: adminCk })).data
+    const roles = [{ id: 'r-pm', name: 'PM', interviewerIds: [sc.id] }, { id: 'r-eng', name: 'Eng', interviewerIds: [] }]
+    expect((await call(`/api/events/${ev.id}`, { method: 'PUT', cookie: adminCk, body: { ...input, roles } })).status).toBe(200)
+    const list = (await call(`/api/events/${ev.id}/candidates`, { cookie: adminCk })).data
+    expect(list.every((c: any) => c.roleId === undefined)).toBe(true)
+    const scCk = await login('pm@m.org')
+    expect((await call(`/api/events/${ev.id}/candidates`, { cookie: scCk })).data).toEqual([])
+
+    const ids = list.filter((c: any) => c.name !== 'old3').map((c: any) => c.id)
+    const assign = (body: unknown, cookie = adminCk) => call(`/api/events/${ev.id}/assign-role`, { method: 'POST', cookie, body })
+    expect((await assign({ candidateIds: ids, roleId: 'r-pm' }, scCk)).status).toBe(403)
+    expect((await assign({ candidateIds: ids, roleId: 'r-gone' })).status).toBe(404)
+    const done = await assign({ candidateIds: ids, roleId: 'r-pm' })
+    expect(done.status).toBe(200)
+    expect(done.data.updated).toBe(2)
+
+    expect((await call(`/api/events/${ev.id}/candidates`, { cookie: scCk })).data.map((c: any) => c.name).sort()).toEqual(['old1', 'old2'])
+    const pm = (await call(`/api/events/${ev.id}/interviews`, { cookie: adminCk })).data.roles[0]
+    expect(pm.candidates.map((c: any) => c.name).sort()).toEqual(['old1', 'old2'])
+    expect(pm.tally.find((s: any) => s.id === '2027-01-18T19:00').candidateIds).toHaveLength(2)
+    // A role can be cleared again (back to 未指定)
+    expect((await assign({ candidateIds: [ids[0]], roleId: null })).data.updated).toBe(1)
+    expect((await call(`/api/events/${ev.id}/candidates`, { cookie: scCk })).data).toHaveLength(1)
+  })
+
+  it('rejects assigning roles on an event without roles', async () => {
+    const adminCk = await login('admin@m.org')
+    const ev = (await call('/api/events', { method: 'POST', body: plainInput, cookie: adminCk })).data
+    const res = await call(`/api/events/${ev.id}/assign-role`, { method: 'POST', cookie: adminCk, body: { candidateIds: ['x'], roleId: 'r' } })
+    expect(res.status).toBe(404)
+  })
+})

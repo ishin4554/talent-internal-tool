@@ -70,6 +70,21 @@ describe(`interview repo (${STORE})`, () => {
     expect((await repo.permissionsForUser(u1)).map((p) => p.role)).toEqual(['scorer'])
   })
 
+  it('assigns a role to several candidates of the event; a later move keeps it', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    const other = await repo.createEvent(eventInput)
+    const a = await candidate(repo, event.id, 'ra')
+    await candidate(repo, event.id, 'rb')
+    const x = await candidate(repo, other.id, 'rx')
+    const changed = await repo.setCandidateRoles(event.id, ['ra', 'rb', 'rx', 'nope'], 'r9')
+    expect(changed.map((c) => c.id).sort()).toEqual(['ra', 'rb'])
+    expect((await repo.findCandidate('rx'))?.roleId).toBe(x.roleId)
+    // A mover that read the candidate before the assignment must not undo it.
+    await repo.commitMove({ ...a, stageId: 's-interview' }, 's-applied', [])
+    expect(await repo.findCandidate('ra')).toMatchObject({ stageId: 's-interview', roleId: 'r9' })
+  })
+
   it('commitMove merges interviewer emails of one group into the pending email per recipient', async () => {
     const repo = makeRepo(tick)
     const event = await repo.createEvent(eventInput)
