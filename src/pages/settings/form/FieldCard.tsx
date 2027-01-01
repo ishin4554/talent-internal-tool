@@ -1,4 +1,5 @@
 import type { DragEvent, KeyboardEvent } from 'react'
+import { ROLE_FIELD_KEY } from '../../../../shared/roles.ts'
 import { changeFieldType } from '../../../../shared/form.ts'
 import { type FieldType, type FormField, OPTION_TYPES } from '../../../../shared/types.ts'
 import { optionMarker, TYPE_META, typeMeta } from './fieldMeta.ts'
@@ -121,7 +122,11 @@ function CardEditor({ field: f, error, keyLocked, onChange, onDuplicate, onRemov
         value={f.description ?? ''}
         onChange={(e) => onChange({ ...f, description: e.target.value || undefined })}
       />
-      {OPTION_TYPES.includes(f.type) && <OptionsEditor field={f} onChange={onChange} />}
+      {f.key === ROLE_FIELD_KEY ? (
+        <p className="fb-system-note">選項就是「招募角色」的名稱，會跟著角色自動更新：{(f.options ?? []).join('、')}</p>
+      ) : (
+        OPTION_TYPES.includes(f.type) && <OptionsEditor field={f} onChange={onChange} />
+      )}
       {f.type === 'availability' && f.availability && <SlotSettings field={{ ...f, availability: f.availability }} onChange={onChange} />}
       {error && <p className="field-error">{error}</p>}
       <details className="fb-advanced">

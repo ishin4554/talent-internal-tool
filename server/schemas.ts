@@ -36,7 +36,7 @@ const stage = z.object({
 })
 const emailAction = z.object({
   type: z.literal('email'),
-  recipient: z.enum(['candidate', 'custom']),
+  recipient: z.enum(['candidate', 'custom', 'interviewers']),
   customTo: text(500).optional(),
   subject: text(200).min(1),
   body: text(10000),
@@ -51,7 +51,14 @@ export const eventSchema = z.object({
   stages: z.array(stage).max(20),
   transitions: z.array(z.object({ id, from: id, to: id, actions: z.array(emailAction).max(10) })).max(200),
   applyEmails: z.object({ enabled: z.boolean(), actions: z.array(emailAction).max(10) }).optional(),
+  roles: z.array(z.object({ id, name: text(40), interviewerIds: z.array(id).max(30) })).max(20).optional(),
+  scheduleFieldKey: text(40).optional(),
 })
+
+const slotId = text(16)
+export const assignRoleSchema = z.object({ candidateIds: z.array(id).min(1).max(500), roleId: id.nullable() })
+export const mySlotsSchema = z.object({ slots: z.array(slotId).max(3000) })
+export const scheduleTimeSchema = z.object({ time: slotId.nullable() })
 
 export const duplicateSchema = z.object({ copyMembers: z.boolean() })
 

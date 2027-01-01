@@ -1,4 +1,5 @@
 import { answerFields, formatFieldAnswer } from '../../shared/answers.ts'
+import { findRole, hasRoles, UNASSIGNED } from '../../shared/roles.ts'
 import { needsMyScore } from '../../shared/scoring.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
 
@@ -34,6 +35,9 @@ export function CandidateCard({ candidate: c, event, draggable, onDragStart, onD
       onClick={onOpen}
     >
       <span className="card-name">{c.name}</span>
+      {hasRoles(event) && (findRole(event, c.roleId)
+        ? <span className="card-meta role-pill">{findRole(event, c.roleId)!.name}</span>
+        : <span className="card-meta unassigned">角色：{UNASSIGNED}</span>)}
       {highlights(c, event).map((h) => (
         <span key={h} className="card-meta">{h}</span>
       ))}

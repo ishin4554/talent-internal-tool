@@ -38,6 +38,17 @@ CREATE TABLE IF NOT EXISTS meta (
 CREATE TABLE IF NOT EXISTS apply_mail (
   event_id TEXT NOT NULL, email TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (event_id, email)
 );
+CREATE TABLE IF NOT EXISTS interviewer_slots (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, role_id TEXT NOT NULL, user_id TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (event_id, role_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS role_schedules (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, role_id TEXT NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (event_id, role_id)
+);
+CREATE TABLE IF NOT EXISTS interviewer_revocations (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id TEXT NOT NULL, PRIMARY KEY (event_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS outbox (
   id TEXT PRIMARY KEY, event_id TEXT NOT NULL, candidate_id TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL
 );

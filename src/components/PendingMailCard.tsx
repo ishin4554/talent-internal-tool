@@ -54,7 +54,11 @@ export function PendingMailCard({ mail, candidateName, eventTitle, checked, busy
       </header>
       <dl className="pending-meta small">
         <dt>收件人</dt><dd>{mail.to}</dd>
-        <dt>人選</dt><dd><button className="link-btn inline-link" onClick={onOpenCandidate}>{candidateName}</button></dd>
+        {mail.group && mail.group.candidateNames.length > 1 ? (
+          <><dt>人選</dt><dd>{mail.group.candidateNames.join('、')}（寄給面試官，{mail.group.candidateNames.length} 位同一時段）</dd></>
+        ) : (
+          <><dt>人選</dt><dd><button className="link-btn inline-link" onClick={onOpenCandidate}>{candidateName}</button></dd></>
+        )}
         <dt>招募事件</dt><dd>{eventTitle}</dd>
         <dt>產生時間</dt><dd>{new Date(mail.createdAt).toLocaleString('zh-TW')}</dd>
         {mail.attemptedAt && <><dt>上次嘗試</dt><dd>{new Date(mail.attemptedAt).toLocaleString('zh-TW')}</dd></>}

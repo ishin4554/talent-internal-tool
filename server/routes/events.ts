@@ -1,8 +1,10 @@
 import { summarizeAvailability } from '../../shared/availability.ts'
 import { validateEventConfig } from '../../shared/eventConfig.ts'
 import { roleFor } from '../../shared/permissions.ts'
+import { canSeeCandidate } from '../../shared/roles.ts'
 import { summarizeScores } from '../../shared/scoring.ts'
-import { eventFor, redactFor, requireAdmin } from '../access.ts'
+import { eventAccess, eventFor, redactFor, requireAdmin } from '../access.ts'
+import { checkRoleRemoval, grantInterviewers, prepareRoles } from '../roleConfig.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { duplicateEvent } from '../duplicate.ts'
 import { duplicateSchema, eventSchema } from '../schemas.ts'
@@ -22,10 +24,13 @@ export const eventRoutes = router()
   })
   .post('/', async (c) => {
     requireAdmin(c)
-    const input = await body(c, eventSchema)
+    const repo = c.get('repo')
+    const input = await prepareRoles(repo, await body(c, eventSchema))
     const errors = validateEventConfig(input)
     if (errors.length > 0) return fail(c, 400, errors[0], errors)
-    return ok(c, await c.get('repo').createEvent(input), 201)
+    const event = await repo.createEvent(input)
+    await grantInterviewers(repo, event)
+    return ok(c, event, 201)
   })
   .get('/:id', async (c) => {
     const event = await eventFor(c, c.req.param('id'), 'view')
@@ -34,15 +39,21 @@ export const eventRoutes = router()
   })
   .put('/:id', async (c) => {
     const current = await eventFor(c, c.req.param('id'), 'operate')
-    const input = await body(c, eventSchema)
+    const repo = c.get('repo')
+    const raw = await body(c, eventSchema)
+    const candidates = await repo.listCandidates(current.id)
+    const input = await prepareRoles(repo, raw, candidates, current.id)
+    await checkRoleRemoval(repo, current, input, c.get('user').isAdmin)
     const errors = validateEventConfig(input)
     if (errors.length > 0) return fail(c, 400, errors[0], errors)
-    const repo = c.get('repo')
     const stageIds = new Set(input.stages.map((s) => s.id))
-    if ((await repo.listCandidates(current.id)).some((cand) => !stageIds.has(cand.stageId))) {
+    if (candidates.some((cand) => !stageIds.has(cand.stageId))) {
       return fail(c, 400, '仍有人選位於要刪除的狀態，請先移走人選')
     }
-    return ok(c, await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt }))
+    const saved = await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt })
+    // Operators may appoint interviewers; that grants at most scorer, never more (MIN-95).
+    await grantInterviewers(repo, saved, current)
+    return ok(c, saved)
   })
   .post('/:id/duplicate', async (c) => {
     // Admin-only, like creating events and granting roles (MIN-57 decision).
@@ -51,12 +62,21 @@ export const eventRoutes = router()
     const { copyMembers } = await body(c, duplicateSchema)
     return ok(c, await duplicateEvent(c.get('repo'), source, { copyMembers }), 201)
   })
+  .get('/:id/staff', async (c) => {
+    // Who an operator can appoint as interviewer: every user, with only what is needed to pick them.
+    const event = await eventFor(c, c.req.param('id'), 'operate')
+    const repo = c.get('repo')
+    const [users, perms] = await Promise.all([repo.listUsers(), repo.listPermissions()])
+    // role = their current permission here, so the settings page can say who will be granted scorer on save.
+    const revoked = new Set(await repo.revokedInterviewers(event.id))
+    return ok(c, users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: roleFor(u, event.id, perms), revoked: revoked.has(u.id) })))
+  })
   .get('/:id/candidates', async (c) => {
-    const event = await eventFor(c, c.req.param('id'), 'view')
+    const { event, role } = await eventAccess(c, c.req.param('id'), 'view')
     const repo = c.get('repo')
     const [scores, candidates] = await Promise.all([repo.scoresForEvent(event.id), repo.listCandidates(event.id)])
     const userId = c.get('user').id
-    const list = candidates.map((cand) => {
+    const list = candidates.filter((cand) => canSeeCandidate(event, role, userId, cand)).map((cand) => {
       const stage = event.stages.find((s) => s.id === cand.stageId)
       const mine = scores.filter((s) => s.candidateId === cand.id)
       const summary = stage ? summarizeScores(stage, mine) : null

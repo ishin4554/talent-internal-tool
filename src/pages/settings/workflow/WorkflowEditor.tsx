@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { EventInput } from '../../../../shared/eventConfig.ts'
+import { hasRoles } from '../../../../shared/roles.ts'
 import type { Patch } from '../EventSettings.tsx'
 import { ApplyEmailSettings } from './ApplyEmailSettings.tsx'
 import { addStage, type Flow } from './ops.ts'
@@ -51,7 +52,7 @@ export function WorkflowEditor({ draft, patch, counts, errorStages = NONE, error
         <WorkflowCanvas flow={flow} selected={selected} counts={counts} errorStages={errorStages} errorTransitions={errorTransitions} onSelect={setSelected} />
         <aside className="wf-panel" ref={panelRef}>
           {stage && <StageDetail flow={flow} stage={stage} count={counts.get(stage.id) ?? 0} onChange={onChange} onSelect={setSelected} />}
-          {transition && <TransitionDetail flow={flow} transition={transition} onChange={onChange} onSelect={setSelected} />}
+          {transition && <TransitionDetail flow={flow} transition={transition} onChange={onChange} onSelect={setSelected} hasRoles={hasRoles(draft)} />}
           {!stage && !transition && <p className="muted wf-hint">點選上面的狀態或箭頭，在這裡編輯。</p>}
         </aside>
       </div>

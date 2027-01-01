@@ -1,5 +1,7 @@
 import { availabilityIssues } from './availability.ts'
 import { isPlainEmail } from './mailSafety.ts'
+import { hasRoles, ROLE_FIELD_KEY, rolesOf } from './roles.ts'
+import { blockedInterviewerVars } from './workflow.ts'
 import { type EmailAction, OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
@@ -16,6 +18,7 @@ export type IssueTarget =
   | { kind: 'formField'; index: number }
   | { kind: 'transition'; id: string }
   | { kind: 'applyEmails' }
+  | { kind: 'roles' }
 
 export interface ConfigIssue {
   message: string
@@ -48,7 +51,8 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   for (const d of duplicates(e.stages.map((s) => s.id))) add(`狀態 id 重複：${d}`)
   e.formFields.forEach((f, i) => {
     if (f.type === 'availability') for (const message of availabilityIssues(f.label, f.availability)) add(message, fieldAt(i))
-    if (!OPTION_TYPES.includes(f.type)) return
+    // The role question's options are the role names, checked (with a clearer message) under roles below.
+    if (!OPTION_TYPES.includes(f.type) || f.key === ROLE_FIELD_KEY) return
     const options = f.options ?? []
     if (options.length === 0) add(`「${f.label}」需至少一個選項`, fieldAt(i))
     if (options.some((o) => !o.trim())) add(`「${f.label}」有空白選項`, fieldAt(i))
@@ -60,8 +64,13 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
       if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) add(`「${s.name}」打分項目設定不正確`, { kind: 'stage', id: s.id })
     }
   }
-  const checkActions = (actions: EmailAction[], target: IssueTarget) => {
+  roleIssues(e).forEach((m) => add(m, { kind: 'roles' }))
+  const checkActions = (actions: EmailAction[], target: IssueTarget, allowInterviewers = true) => {
     for (const a of actions) {
+      if (a.recipient === 'interviewers' && !allowInterviewers) add('報名送出時的信不能寄給「該角色的面試官」', target)
+      else if (a.recipient === 'interviewers' && !hasRoles(e)) add('寄信對象選了「該角色的面試官」，但這場招募還沒有設定角色', target)
+      const blocked = blockedInterviewerVars(a)
+      if (blocked.length > 0) add(`寄給面試官的信可能一次包含多位人選，不能用 ${blocked.map((v) => `{{${v}}}`).join('、')}（可以用 {{candidates}}）`, target)
       for (const v of removedVars(a)) add(`信件用了已移除的 {{${v}}}（時間調查連結改成報名表的「可面試時段」題），請從內容拿掉`, target)
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -78,7 +87,20 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   if (e.applyEmails?.enabled) {
     const target: IssueTarget = { kind: 'applyEmails' }
     if (e.applyEmails.actions.length === 0) add('「報名送出時寄信」已開啟，但還沒有設定要寄的信', target)
-    checkActions(e.applyEmails.actions, target)
+    checkActions(e.applyEmails.actions, target, false)
+  }
+  return issues
+}
+
+function roleIssues(e: EventInput): string[] {
+  const roles = rolesOf(e)
+  const names = roles.map((r) => r.name.trim())
+  const issues: string[] = []
+  if (names.some((n) => !n)) issues.push('角色名稱不可空白')
+  for (const d of new Set(duplicates(names.filter(Boolean)))) issues.push(`角色名稱重複：${d}`)
+  for (const d of new Set(duplicates(roles.map((r) => r.id)))) issues.push(`角色 id 重複：${d}`)
+  if (e.scheduleFieldKey && !e.formFields.some((f) => f.key === e.scheduleFieldKey && f.type === 'availability')) {
+    issues.push('排面試時間用的題目需為「可面試時段」題')
   }
   return issues
 }

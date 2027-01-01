@@ -2,6 +2,7 @@ import { canOperate } from '../../shared/permissions.ts'
 import { validateScore } from '../../shared/scoring.ts'
 import { allowedTargets, moveCandidate } from '../../shared/workflow.ts'
 import { candidateFor } from '../access.ts'
+import { moveContext } from '../interviews.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { moveSchema, scoreSchema } from '../schemas.ts'
 
@@ -30,7 +31,7 @@ export const candidateRoutes = router()
     const { event, candidate } = await candidateFor(c, c.req.param('id'), 'operate')
     if (expectedStageId && expectedStageId !== candidate.stageId) return fail(c, 409, STALE)
     const repo = c.get('repo')
-    const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now())
+    const result = moveCandidate(event, candidate, toStageId, c.get('user').id, repo.now(), await moveContext(repo, event, candidate))
     if (!result.ok) return fail(c, 400, result.error)
     // Stage change and its emails are persisted atomically, and only if nobody moved the candidate since we read it.
     const queued = await repo.commitMove(

@@ -11,6 +11,7 @@ import { BasicInfo } from './BasicInfo.tsx'
 import { FormBuilder } from './FormBuilder.tsx'
 import { lockedKeys } from './form/formOps.ts'
 import { issueIndex } from './issues.ts'
+import { RolesEditor } from './roles/RolesEditor.tsx'
 import { WorkflowEditor } from './workflow/WorkflowEditor.tsx'
 
 interface Props {
@@ -67,6 +68,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
     setSaved(false)
     setServerErrors([])
   }
+  const byRole = candidates.reduce((m, c) => (c.roleId ? new Map(m).set(c.roleId, (m.get(c.roleId) ?? 0) + 1) : m), new Map<string, number>())
   const counts = candidates.reduce((m, c) => new Map(m).set(c.stageId, (m.get(c.stageId) ?? 0) + 1), new Map<string, number>())
 
   async function save() {
@@ -101,6 +103,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
         </div>
       )}
       <BasicInfo draft={draft} patch={patch} errors={marks.fields} />
+      <RolesEditor eventId={event.id} draft={draft} patch={patch} applicants={byRole} hasError={marks.roles} />
       <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} applyEmailsError={marks.applyEmails} />
       <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} lockedKeys={frozenKeys} />
       <div className="save-bar">
