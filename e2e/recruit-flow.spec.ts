@@ -123,9 +123,12 @@ test('招募事件完整流程：報名 → pipeline → 打分 → 設定 → �
   await page.getByRole('link', { name: /第九屆引水人招募/ }).first().click()
   await expect(page.getByText('你只能打分')).toBeVisible()
   await expect(page.getByRole('link', { name: '設定' })).toHaveCount(0)
-  await page.locator('.lane[data-stage="面試"]').getByRole('button', { name: /周子晴/ }).click()
-  await expect(panel.getByRole('heading', { name: '移動到' })).toHaveCount(0)
-  const interviewCard = panel.getByRole('region', { name: '面試打分表' })
+  // Scorers get the review page (MIN-98): no board, no stage moves
+  await expect(page.locator('.lane')).toHaveCount(0)
+  await page.locator('.review-row', { hasText: '周子晴' }).click()
+  const reviewPanel = page.getByRole('dialog', { name: '報名者評分' })
+  await expect(reviewPanel.getByRole('heading', { name: '移動到' })).toHaveCount(0)
+  const interviewCard = reviewPanel.getByRole('region', { name: '面試打分表' })
   for (const [label, n] of [['溝通表達', '4'], ['相關經驗', '5'], ['投入時間', '3'], ['文化契合', '4']]) {
     await interviewCard.getByRole('radiogroup', { name: label }).getByRole('radio', { name: n }).click()
   }

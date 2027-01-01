@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { dayLabel } from '../../shared/availability.ts'
 import { formatSlot, type RoleInterview, type SlotTally } from '../../shared/interviewSchedule.ts'
 import { findRole } from '../../shared/roles.ts'
@@ -7,25 +8,33 @@ import { api, type EventWithRole, type InterviewOverview } from '../api.ts'
 import { useSession } from '../auth.tsx'
 import { useAsync } from '../useAsync.ts'
 
-interface Props {
-  event: EventWithRole
-  candidate: Pick<Candidate, 'roleId'>
-}
+/** Where a role's interviewers tick their times (MIN-98): the review page, one answer per role. */
+export const reviewPath = (eventId: string, roleId?: string) => `/events/${eventId}/review${roleId ? `?role=${roleId}` : ''}`
 
 /**
- * Next to the scorecard: the interviewer ticks which of the role's candidate times they can make. One answer per role
- * (not per candidate), so opening another applicant of the same role shows the same ticks.
+ * In the applicant panel (operators' board): the times moved to the review page, so interviewers of this applicant's
+ * role get a link there instead of the picker.
  */
-export function InterviewTimeCard({ event, candidate }: Props) {
+export function InterviewTimeLink({ event, candidate }: { event: EventWithRole; candidate: Pick<Candidate, 'roleId'> }) {
   const { user } = useSession()
   const role = findRole(event, candidate.roleId)
-  const isInterviewer = role?.interviewerIds.includes(user.id) ?? false
-  const q = useAsync(() => (isInterviewer ? api.interviews(event.id) : Promise.resolve(null)), [event.id, isInterviewer])
-  if (!role || !isInterviewer) return null
+  if (!role?.interviewerIds.includes(user.id)) return null
+  return (
+    <section className="panel-sec interview-time" aria-label={`${role.name}面試時間`}>
+      <p className="small">
+        你是{role.name}的面試官。可以面試的時段改到<Link to={reviewPath(event.id, role.id)}>「我的面試」頁</Link>填，每個角色填一次就好。
+      </p>
+    </section>
+  )
+}
+
+/** Top of the review page: the interviewer ticks which of the role's candidate times they can make. */
+export function RoleTimeCard({ eventId, roleId }: { eventId: string; roleId: string }) {
+  const q = useAsync(() => api.interviews(eventId), [eventId])
   if (q.error) return <p className="error small">{q.error}</p>
-  const entry = q.data?.roles.find((r) => r.role.id === role.id)
+  const entry = q.data?.roles.find((r) => r.role.id === roleId)
   if (!q.data || !entry || entry.mySlots === null) return null
-  return <TimeForm key={entry.role.id} eventId={event.id} overview={q.data} entry={entry} onSaved={q.reload} />
+  return <TimeForm key={entry.role.id} eventId={eventId} overview={q.data} entry={entry} onSaved={q.reload} />
 }
 
 function TimeForm({ eventId, overview, entry, onSaved }: { eventId: string; overview: InterviewOverview; entry: RoleInterview; onSaved: () => Promise<void> }) {
@@ -58,12 +67,12 @@ function TimeForm({ eventId, overview, entry, onSaved }: { eventId: string; over
   }
 
   return (
-    <section className="panel-sec interview-time" aria-label={`${entry.role.name}面試時間`}>
+    <section className="review-card interview-time" aria-label={`${entry.role.name}面試時間`}>
       <h3>
         {entry.role.name}的面試時間
         {confirmed && <span className="muted small">　已確認：{confirmed}</span>}
       </h3>
-      <p className="muted small">勾你可以面試的時段。每個角色只要填一次，不用每位候選人都填；數字是這個時段可以的報名者人數（共 {total} 位）。</p>
+      <p className="muted small">勾出所有你可以面試的時段，每個角色填一次就好；數字是這個時段可以的報名者人數（共 {total} 位）。</p>
       {!overview.field && <p className="muted small">還沒有設定排面試時間用的「可面試時段」題，請聯絡招募負責人。</p>}
       {overview.field && options.length === 0 && <p className="muted small">這個角色的報名者還沒有填可面試時段。</p>}
       {days.map((d) => (

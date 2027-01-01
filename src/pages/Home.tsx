@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { defaultEventInput } from '../../shared/defaults.ts'
 import { api } from '../api.ts'
 import { useSession } from '../auth.tsx'
@@ -24,6 +24,10 @@ export function HomePage() {
       setCreating(false)
     }
   }
+
+  // Someone who only scores one event goes straight to its review page (MIN-98).
+  const only = events?.length === 1 ? events[0] : undefined
+  if (!user.isAdmin && only?.role === 'scorer') return <Navigate to={`/events/${only.id}`} replace />
 
   return (
     <section className="page">

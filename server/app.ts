@@ -12,6 +12,7 @@ import { eventRoutes } from './routes/events.ts'
 import { interviewRoutes } from './routes/interviews.ts'
 import { outboxRoutes } from './routes/outbox.ts'
 import { publicRoutes } from './routes/public.ts'
+import { reviewRoutes } from './routes/review.ts'
 
 export interface AppOptions {
   /** Sends login codes and transition emails. */
@@ -55,6 +56,7 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
   authed.route('/admin', adminRoutes)
   authed.route('/events', eventRoutes)
   authed.route('/events', interviewRoutes)
+  authed.route('/events', reviewRoutes)
   authed.route('/candidates', candidateRoutes)
   authed.route('/outbox', outboxRoutes)
 
