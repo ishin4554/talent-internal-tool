@@ -24,21 +24,15 @@ const formField = z.object({
   system: z.boolean().optional(),
   description: text(5000).optional(),
   requireAll: z.boolean().optional(),
+  availability: z
+    .object({ startDate: text(10), endDate: text(10), dayStart: text(5), dayEnd: text(5), slotMinutes: z.number().int() })
+    .optional(),
 })
+// Unknown keys are stripped: an old page still sending a MIN-62 stage survey (`availability`) saves a normal stage.
 const stage = z.object({
   id,
   name: text(40),
   criteria: z.array(z.object({ id, label: text(80), max: z.number().int() })).max(20),
-  availability: z
-    .object({
-      startDate: text(10),
-      endDate: text(10),
-      dayStart: text(5),
-      dayEnd: text(5),
-      slotMinutes: z.number().int(),
-      linkTtlDays: z.number().int(),
-    })
-    .optional(),
 })
 const emailAction = z.object({
   type: z.literal('email'),

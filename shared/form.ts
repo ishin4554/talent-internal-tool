@@ -1,3 +1,4 @@
+import { defaultAvailability, MAX_PICKS, sanitizeSlots, taiwanToday } from './availability.ts'
 import { isPlainEmail, normalizeEmail } from './mailSafety.ts'
 import { type Answers, type FieldType, type FormField, OPTION_TYPES } from './types.ts'
 
@@ -28,9 +29,22 @@ function checkMulti(field: FormField, raw: unknown): FieldCheck {
   return { value }
 }
 
+/** Time question: slot ids inside the configured range, deduped and sorted. */
+function checkSlots(field: FormField, raw: unknown): FieldCheck {
+  const picked = raw === undefined || raw === null || raw === '' ? [] : raw
+  if (!Array.isArray(picked) || picked.length > MAX_PICKS || !picked.every((v) => typeof v === 'string')) return { error: '答案格式不正確' }
+  if (picked.length === 0) return field.required ? { error: '至少選一個時段' } : {}
+  if (!field.availability) return { error: '這題的時段還沒設定好' }
+  const clean = sanitizeSlots(field.availability, picked)
+  if (!clean.ok) return { error: clean.error }
+  if (clean.value.length === 0) return field.required ? { error: '至少選一個時段' } : {}
+  return { value: clean.value }
+}
+
 function checkField(field: FormField, raw: unknown): FieldCheck {
   if (field.type === 'section') return {}
   if (field.type === 'checkboxes') return checkMulti(field, raw)
+  if (field.type === 'availability') return checkSlots(field, raw)
   if (field.type === 'checkbox') {
     const checked = raw === true || raw === 'true'
     return field.required && !checked ? { error: '必須勾選' } : { value: checked }
@@ -67,9 +81,13 @@ export function validateSubmission(fields: FormField[], input: Record<string, un
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, answers }
 }
 
-/** Switching a field's type keeps only the settings the new type understands. */
-export function changeFieldType(f: FormField, type: FieldType): FormField {
-  const { options, requireAll: _requireAll, ...rest } = f
+/**
+ * Switching a field's type keeps only the settings the new type understands. A new time question starts from
+ * five evenings a week after `today` (Taiwan date).
+ */
+export function changeFieldType(f: FormField, type: FieldType, today = taiwanToday()): FormField {
+  const { options, requireAll: _requireAll, availability, ...rest } = f
   const withOptions = OPTION_TYPES.includes(type) ? { options: options?.length ? options : ['選項 1'] } : {}
-  return { ...rest, ...withOptions, type, required: type === 'section' ? false : f.required }
+  const withSlots = type === 'availability' ? { availability: availability ?? defaultAvailability(today) } : {}
+  return { ...rest, ...withOptions, ...withSlots, type, required: type === 'section' ? false : f.required }
 }

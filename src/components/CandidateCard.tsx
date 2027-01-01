@@ -1,4 +1,4 @@
-import { answerFields, formatAnswer } from '../../shared/answers.ts'
+import { answerFields, formatFieldAnswer } from '../../shared/answers.ts'
 import { needsMyScore } from '../../shared/scoring.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
 
@@ -14,9 +14,9 @@ interface Props {
 /** First two answered non-system fields give a quick read of the candidate on the card. */
 function highlights(c: CandidateRow, e: EventWithRole): string[] {
   return answerFields(e.formFields)
-    .filter((f) => !f.system && f.type !== 'textarea' && f.type !== 'checkbox' && f.type !== 'checkboxes' && c.answers[f.key] !== undefined)
+    .filter((f) => !f.system && f.type !== 'textarea' && f.type !== 'checkbox' && f.type !== 'checkboxes' && f.type !== 'availability' && c.answers[f.key] !== undefined)
     .slice(0, 2)
-    .map((f) => `${f.label}：${formatAnswer(c.answers[f.key])}`)
+    .map((f) => `${f.label}：${formatFieldAnswer(f, c.answers[f.key])}`)
 }
 
 export function CandidateCard({ candidate: c, event, draggable, onDragStart, onDragEnd, onOpen }: Props) {

@@ -1,3 +1,4 @@
+import { formatFieldAnswer } from './answers.ts'
 import { sanitizeApplicantName } from './mailSafety.ts'
 import { renderTemplate } from './template.ts'
 import type { Candidate, EmailAction, RecruitEvent, Result, Stage } from './types.ts'
@@ -26,7 +27,15 @@ export function isFinalStage(event: Pick<RecruitEvent, 'transitions'>, stageId: 
 const stageName = (event: RecruitEvent, id: string) => event.stages.find((s) => s.id === id)?.name ?? ''
 
 export function templateVars(event: RecruitEvent, cand: Candidate, fromId: string, toId: string): Record<string, string> {
-  const answers = Object.fromEntries(Object.entries(cand.answers).map(([k, v]) => [k, Array.isArray(v) ? v.join('、') : String(v)]))
+  const fields = new Map(event.formFields.map((f) => [f.key, f]))
+  const answers = Object.fromEntries(
+    Object.entries(cand.answers).map(([k, v]) => {
+      const field = fields.get(k)
+      // Time answers read as merged ranges; everything else keeps its raw text (e.g. true stays "true").
+      if (field?.type === 'availability') return [k, formatFieldAnswer(field, v)]
+      return [k, Array.isArray(v) ? v.join('、') : String(v)]
+    }),
+  )
   return {
     ...answers,
     name: cand.name,
@@ -98,17 +107,12 @@ export function moveCandidate(
   toStageId: string,
   byUserId: string,
   now: string,
-  /**
-   * Extra variables only for emails to the candidate, e.g. their private time survey link: a copy to staff must not
-   * let them edit the applicant's answer. They win over same-named form answers.
-   */
-  candidateVars: Record<string, string> = {},
 ): Result<MoveOutcome> {
   const transition = event.transitions.find((t) => t.from === cand.stageId && t.to === toStageId)
   if (!transition) return { ok: false, error: '此狀態切換未在招募流程中設定' }
 
   const base = templateVars(event, cand, cand.stageId, toStageId)
-  const emails = renderActions(transition.actions, cand, (a) => (a.recipient === 'candidate' ? { ...base, ...candidateVars } : base))
+  const emails = renderActions(transition.actions, cand, () => base)
   const candidate: Candidate = {
     ...cand,
     stageId: toStageId,

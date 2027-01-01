@@ -1,21 +1,6 @@
-import type { AvailabilityConfig, Result, Stage } from './types.ts'
+import type { AvailabilityConfig, FormField, Result } from './types.ts'
 
-/**
- * One per candidate × time survey stage. `token` is the applicant's private link (it is the only credential);
- * re-entering the stage or resending replaces it, so older links stop working.
- */
-export interface AvailabilityInvite {
-  candidateId: string
-  eventId: string
-  stageId: string
-  token: string
-  createdAt: string
-  expiresAt: string
-  /** Slot ids (`YYYY-MM-DDTHH:MM`) the applicant can attend. */
-  slots: string[]
-  /** Last time the applicant saved; missing = not answered yet. */
-  submittedAt?: string
-}
+/** Time question (可面試時段) logic: slot generation, answer checks, stats and display. All times are Taiwan time. */
 
 export interface Slot {
   id: string
@@ -26,7 +11,8 @@ export interface Slot {
 
 export const MAX_SURVEY_DAYS = 31
 export const SLOT_MINUTES = [15, 30, 60, 90, 120] as const
-export const MAX_LINK_TTL_DAYS = 60
+/** More picks than any valid question can offer (31 days × 96 quarter hours); bounds an answer's size. */
+export const MAX_PICKS = MAX_SURVEY_DAYS * 96
 const DAY_MS = 24 * 60 * 60 * 1000
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
@@ -48,7 +34,12 @@ const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:
 export const addDays = (date: string, n: number) => toDate(dayMs(date) + n * DAY_MS)
 export const weekday = (date: string) => '日一二三四五六'[new Date(dayMs(date)).getUTCDay()]
 
-/** Every date in the survey range, in order (empty when the range is invalid or too long). */
+/** Taiwan is UTC+8 with no daylight saving. */
+const TAIWAN_OFFSET_MS = 8 * 60 * 60 * 1000
+/** Today's date (YYYY-MM-DD) in Taiwan. */
+export const taiwanToday = (nowIso = new Date().toISOString()) => toDate(Date.parse(nowIso) + TAIWAN_OFFSET_MS)
+
+/** Every date in the range, in order (empty when the range is invalid or too long). */
 export function surveyDays(c: AvailabilityConfig): string[] {
   const from = dayMs(c.startDate)
   const to = dayMs(c.endDate)
@@ -76,13 +67,11 @@ export function generateSlots(c: AvailabilityConfig): Slot[] {
   )
 }
 
-/** Human-readable problems with a stage's survey settings; empty for a valid survey or a normal stage. */
-export function availabilityIssues(stage: Stage): string[] {
-  const c = stage.availability
-  if (!c) return []
-  const name = stage.name || '時間調查'
+/** Human-readable problems with a time question's settings; empty when valid. */
+export function availabilityIssues(label: string, c: AvailabilityConfig | undefined): string[] {
+  const name = label.trim() || '可面試時段'
+  if (!c) return [`「${name}」缺少時段設定`]
   const issues: string[] = []
-  if (stage.criteria.length > 0) issues.push(`「${name}」是時間調查，不能設定打分項目`)
   const from = dayMs(c.startDate)
   const to = dayMs(c.endDate)
   if (Number.isNaN(from) || Number.isNaN(to)) issues.push(`「${name}」的日期格式不正確`)
@@ -94,25 +83,21 @@ export function availabilityIssues(stage: Stage): string[] {
   else if (end <= start) issues.push(`「${name}」每天的結束時間要晚於開始時間`)
   if (!(SLOT_MINUTES as readonly number[]).includes(c.slotMinutes)) issues.push(`「${name}」每格長度只能是 ${SLOT_MINUTES.join('、')} 分鐘`)
   else if (!Number.isNaN(start) && end > start && dayTimes(c).length === 0) issues.push(`「${name}」每天至少要有一格時段`)
-  if (!Number.isInteger(c.linkTtlDays) || c.linkTtlDays < 1 || c.linkTtlDays > MAX_LINK_TTL_DAYS) {
-    issues.push(`「${name}」連結有效天數要是 1–${MAX_LINK_TTL_DAYS} 的整數`)
-  }
   return issues
 }
 
-/** Validate an applicant's picks against the survey: unknown slots are an error; the result is deduped and sorted. */
+/** Validate an applicant's picks against the question: unknown slots are an error; the result is deduped and sorted. */
 export function sanitizeSlots(c: AvailabilityConfig, ids: string[]): Result<string[]> {
   const known = new Set(generateSlots(c).map((s) => s.id))
-  if (ids.some((id) => !known.has(id))) return { ok: false, error: '有時段不在這次調查的範圍內，請重新整理後再選' }
+  if (ids.some((id) => !known.has(id))) return { ok: false, error: '有時段不在可選的範圍內，請重新整理後再選' }
   return { ok: true, value: [...new Set(ids)].sort() }
 }
 
-export type InviteState = 'open' | 'expired' | 'closed'
-
-/** A link works only before it expires and while the candidate is still in that survey stage. */
-export function inviteState(invite: AvailabilityInvite, candidate: { stageId: string }, nowIso: string): InviteState {
-  if (candidate.stageId !== invite.stageId) return 'closed'
-  return Date.parse(nowIso) < Date.parse(invite.expiresAt) ? 'open' : 'expired'
+/** Saved picks that the question still offers (its dates or slot length may have changed since). */
+export function currentSlots(c: AvailabilityConfig, value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const known = new Set(generateSlots(c).map((s) => s.id))
+  return value.filter((id): id is string => typeof id === 'string' && known.has(id))
 }
 
 export interface SlotCount extends Slot {
@@ -122,48 +107,33 @@ export interface Respondent {
   candidateId: string
   name: string
   slots: string[]
-  submittedAt: string
-  /** false = already moved past the survey stage (kept so their answer is still visible). */
-  inStage: boolean
 }
-export type NotSubmitted =
-  | { candidateId: string; name: string; reason: 'no-link' }
-  | { candidateId: string; name: string; reason: 'pending' | 'expired'; expiresAt: string }
 export interface AvailabilitySummary {
   slots: SlotCount[]
   maxCount: number
   respondents: Respondent[]
-  notSubmitted: NotSubmitted[]
+  /** People who did not answer this question (only possible when it is optional, or added after they applied). */
+  notSubmitted: { candidateId: string; name: string }[]
 }
 
 interface Person {
   id: string
   name: string
-  stageId: string
+  answers: Record<string, unknown>
 }
 
-/**
- * Per-slot headcount for one survey stage. Everyone who answered counts (even after moving on);
- * "not answered" only lists people currently in the stage. Picks outside the current survey are ignored.
- */
-export function summarizeAvailability(stage: Stage, people: Person[], invites: AvailabilityInvite[], nowIso: string): AvailabilitySummary {
-  const all = stage.availability ? generateSlots(stage.availability) : []
-  const known = new Set(all.map((s) => s.id))
-  const mine = new Map(invites.filter((i) => i.stageId === stage.id).map((i) => [i.candidateId, i]))
-  const respondents: Respondent[] = people.flatMap((p) => {
-    const inv = mine.get(p.id)
-    if (!inv?.submittedAt) return []
-    return [{ candidateId: p.id, name: p.name, slots: inv.slots.filter((s) => known.has(s)), submittedAt: inv.submittedAt, inStage: p.stageId === stage.id }]
-  })
-  const notSubmitted: NotSubmitted[] = people
-    .filter((p) => p.stageId === stage.id && !mine.get(p.id)?.submittedAt)
-    .map((p) => {
-      const inv = mine.get(p.id)
-      if (!inv) return { candidateId: p.id, name: p.name, reason: 'no-link' as const }
-      const reason = inviteState(inv, p, nowIso) === 'open' ? ('pending' as const) : ('expired' as const)
-      return { candidateId: p.id, name: p.name, reason, expiresAt: inv.expiresAt }
-    })
-  const slots = all.map((s) => ({ ...s, candidateIds: respondents.filter((r) => r.slots.includes(s.id)).map((r) => r.candidateId) }))
+/** Per-slot headcount for one time question, from everyone's application answers. */
+export function summarizeAvailability(field: FormField, people: Person[]): AvailabilitySummary {
+  const all = field.availability ? generateSlots(field.availability) : []
+  const answered = (p: Person) => Array.isArray(p.answers[field.key])
+  const respondents: Respondent[] = people
+    .filter(answered)
+    .map((p) => ({ candidateId: p.id, name: p.name, slots: field.availability ? currentSlots(field.availability, p.answers[field.key]) : [] }))
+  const notSubmitted = people.filter((p) => !answered(p)).map((p) => ({ candidateId: p.id, name: p.name }))
+  // Index once per pick (not per slot × respondent): a full 31-day, 15-minute grid has ~3,000 slots.
+  const bySlot = new Map<string, string[]>()
+  for (const r of respondents) for (const id of r.slots) bySlot.set(id, [...(bySlot.get(id) ?? []), r.candidateId])
+  const slots = all.map((s) => ({ ...s, candidateIds: bySlot.get(s.id) ?? [] }))
   return { slots, maxCount: Math.max(0, ...slots.map((s) => s.candidateIds.length)), respondents, notSubmitted }
 }
 
@@ -183,38 +153,12 @@ export function slotRanges(c: AvailabilityConfig, ids: string[]): { date: string
 /** "1/18（一）" */
 export const dayLabel = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}（${weekday(date)}）`
 
-/** Starting settings when a stage becomes a time survey: five evenings starting a week from `today`. */
+/** "1/18（一）19:00–20:30、1/20（三）19:00–19:30"; empty when nothing is picked. */
+export const formatSlotRanges = (c: AvailabilityConfig, ids: string[]) =>
+  slotRanges(c, ids).map((r) => `${dayLabel(r.date)}${r.start}–${r.end}`).join('、')
+
+/** Starting settings for a new time question: five evenings starting a week from `today`. */
 export function defaultAvailability(today: string): AvailabilityConfig {
   const startDate = addDays(today, 7)
-  return { startDate, endDate: addDays(startDate, 4), dayStart: '19:00', dayEnd: '22:00', slotMinutes: 30, linkTtlDays: 7 }
-}
-
-/** Survey times are Taiwan wall-clock time (UTC+8, no daylight saving). */
-const TAIWAN_OFFSET_MS = 8 * 60 * 60 * 1000
-
-const endOfTaiwanDay = (date: string) => new Date(dayMs(addDays(date, 1)) - TAIWAN_OFFSET_MS).toISOString()
-
-/**
- * A link lasts until 23:59 Taiwan time, `ttlDays` days after the (Taiwan) day it was issued,
- * but never past the survey's last day (`lastDate`): picking times that are already over is pointless.
- */
-export function linkExpiry(nowIso: string, ttlDays: number, lastDate?: string): string {
-  const today = toDate(Date.parse(nowIso) + TAIWAN_OFFSET_MS)
-  const byTtl = endOfTaiwanDay(addDays(today, ttlDays))
-  if (!lastDate || Number.isNaN(dayMs(lastDate))) return byTtl
-  const bySurvey = endOfTaiwanDay(lastDate)
-  return bySurvey < byTtl ? bySurvey : byTtl
-}
-
-/** Saved picks that still exist in the survey (dates or slot length may have changed since). */
-export function currentSlots(c: AvailabilityConfig, ids: string[]): string[] {
-  const known = new Set(generateSlots(c).map((s) => s.id))
-  return ids.filter((id) => known.has(id))
-}
-
-/** "1/17（日）23:59" in Taiwan time: the last minute a link still works. */
-export function deadlineLabel(expiresAt: string): string {
-  const last = new Date(Date.parse(expiresAt) + TAIWAN_OFFSET_MS - 60_000)
-  const date = last.toISOString().slice(0, 10)
-  return `${dayLabel(date)}${last.toISOString().slice(11, 16)}`
+  return { startDate, endDate: addDays(startDate, 4), dayStart: '19:00', dayEnd: '22:00', slotMinutes: 30 }
 }

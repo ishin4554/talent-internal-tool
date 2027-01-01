@@ -1,57 +1,51 @@
 import { useEffect, useState } from 'react'
-import { dayLabel, dayTimes, deadlineLabel, type NotSubmitted, slotRanges, surveyDays } from '../../shared/availability.ts'
-import { api, type StageAvailability } from '../api.ts'
+import { dayLabel, dayTimes, formatSlotRanges, surveyDays } from '../../shared/availability.ts'
+import { api, type QuestionAvailability } from '../api.ts'
 import { DayHeader } from '../components/SlotPicker.tsx'
 import { useAsync } from '../useAsync.ts'
 
 interface Props {
   eventId: string
   onSelect: (candidateId: string) => void
-  /** Changes whenever the candidate list reloads (e.g. a link was resent from the panel), so counts stay current. */
+  /** Changes whenever the candidate list reloads (e.g. a new application), so counts stay current. */
   refreshKey?: unknown
 }
 
-const REASON: Record<NotSubmitted['reason'], (n: NotSubmitted) => string> = {
-  'no-link': () => '還沒有連結（打開人選後可以產生並寄出）',
-  pending: (n) => `等待填寫，${'expiresAt' in n ? deadlineLabel(n.expiresAt) : ''} 截止`,
-  expired: (n) => `連結已過期（${'expiresAt' in n ? deadlineLabel(n.expiresAt) : ''}），可以重新寄送`,
-}
-
-/** Operator view of one event's time surveys: who can make each slot, each person's times, and who hasn't answered. */
+/** Operator view of the form's time questions: who can make each slot, each person's times, and who skipped it. */
 export function AvailabilityStatsPage({ eventId, onSelect, refreshKey }: Props) {
   const { data, error, reload } = useAsync(() => api.availability(eventId), [eventId])
   useEffect(() => {
     if (refreshKey) void reload()
   }, [refreshKey, reload])
-  const [stageId, setStageId] = useState<string | null>(null)
+  const [key, setKey] = useState<string | null>(null)
   if (error) return <p className="error">{error}</p>
   if (!data) return null
   if (data.length === 0) {
-    return <p className="empty">還沒有時間調查階段。可以到「設定」把一個狀態的類型改成「時間調查」。</p>
+    return <p className="empty">報名表還沒有「可面試時段」題目。可以到「設定」的報名表新增一題。</p>
   }
-  const current = data.find((s) => s.stageId === stageId) ?? data[0]
+  const current = data.find((q) => q.key === key) ?? data[0]
   return (
     <div className="availability-stats">
       {data.length > 1 && (
         <label className="inline">
-          調查
-          <select value={current.stageId} onChange={(e) => setStageId(e.target.value)} aria-label="選擇時間調查">
-            {data.map((s) => <option key={s.stageId} value={s.stageId}>{s.name}</option>)}
+          題目
+          <select value={current.key} onChange={(e) => setKey(e.target.value)} aria-label="選擇時段題">
+            {data.map((q) => <option key={q.key} value={q.key}>{q.label}</option>)}
           </select>
         </label>
       )}
-      <StageStats key={current.stageId} stage={current} onSelect={onSelect} />
+      <QuestionStats key={current.key} question={current} onSelect={onSelect} />
     </div>
   )
 }
 
-function StageStats({ stage, onSelect }: { stage: StageAvailability; onSelect: (id: string) => void }) {
-  const { survey, summary } = stage
+function QuestionStats({ question, onSelect }: { question: QuestionAvailability; onSelect: (id: string) => void }) {
+  const { survey, summary } = question
   const [slotId, setSlotId] = useState<string | null>(null)
   const days = surveyDays(survey)
   const times = dayTimes(survey)
   const byId = new Map(summary.slots.map((s) => [s.id, s]))
-  const names = new Map([...summary.respondents.map((r) => [r.candidateId, r.name] as const)])
+  const names = new Map(summary.respondents.map((r) => [r.candidateId, r.name] as const))
   const picked = slotId ? byId.get(slotId) : undefined
 
   return (
@@ -76,7 +70,8 @@ function StageStats({ stage, onSelect }: { stage: StageAvailability; onSelect: (
                   <tr key={t}>
                     <th scope="row">{t}</th>
                     {days.map((d) => {
-                      const s = byId.get(`${d}T${t}`)!
+                      const s = byId.get(`${d}T${t}`)
+                      if (!s) return <td key={d} />
                       const n = s.candidateIds.length
                       const level = summary.maxCount > 0 ? n / summary.maxCount : 0
                       return (
@@ -121,16 +116,18 @@ function StageStats({ stage, onSelect }: { stage: StageAvailability; onSelect: (
       <section className="stats-sec">
         <h2>還沒填（{summary.notSubmitted.length}）</h2>
         {summary.notSubmitted.length === 0 ? (
-          <p className="muted">目前在這個階段的人都填了。</p>
+          <p className="muted">每位報名者都填了這題。</p>
         ) : (
-          <ul className="people">
-            {summary.notSubmitted.map((n) => (
-              <li key={n.candidateId}>
-                <button className="link-btn inline-link" onClick={() => onSelect(n.candidateId)}>{n.name}</button>
-                <span className={n.reason === 'pending' ? 'muted small' : 'error small'}>{REASON[n.reason](n)}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="muted small">這題是選填，或是在他們報名之後才加上的。</p>
+            <ul className="people">
+              {summary.notSubmitted.map((n) => (
+                <li key={n.candidateId}>
+                  <button className="link-btn inline-link" onClick={() => onSelect(n.candidateId)}>{n.name}</button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
@@ -140,18 +137,12 @@ function StageStats({ stage, onSelect }: { stage: StageAvailability; onSelect: (
           <p className="muted">還沒有人填寫。</p>
         ) : (
           <ul className="people">
-            {summary.respondents.map((r) => {
-              const ranges = slotRanges(survey, r.slots)
-              return (
-                <li key={r.candidateId}>
-                  <button className="link-btn inline-link" onClick={() => onSelect(r.candidateId)}>{r.name}</button>
-                  {!r.inStage && <span className="tag">已離開此階段</span>}
-                  <span className="small">
-                    {ranges.length === 0 ? '都不方便' : ranges.map((x) => `${dayLabel(x.date)} ${x.start}–${x.end}`).join('、')}
-                  </span>
-                </li>
-              )
-            })}
+            {summary.respondents.map((r) => (
+              <li key={r.candidateId}>
+                <button className="link-btn inline-link" onClick={() => onSelect(r.candidateId)}>{r.name}</button>
+                <span className="small">{formatSlotRanges(survey, r.slots) || '原本選的時段都不在目前的範圍內'}</span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

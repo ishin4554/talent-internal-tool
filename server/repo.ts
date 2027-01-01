@@ -1,4 +1,3 @@
-import type { AvailabilityInvite } from '../shared/availability.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
 import type { Candidate, EventPermission, EventRole, OutboxEmail, OutboxStatus, RecruitEvent, Score, User } from '../shared/types.ts'
 
@@ -108,15 +107,6 @@ export interface Repo {
   deleteEmailIf(id: string, allowed: readonly OutboxStatus[]): Promise<boolean>
   outboxForEvent(eventId: string): Promise<OutboxEmail[]>
   outboxForCandidate(candidateId: string): Promise<OutboxEmail[]>
-
-  // time survey links (one per candidate × survey stage)
-  /** Insert or replace the invite for (candidateId, stageId); the previous token stops resolving. */
-  saveInvite(invite: AvailabilityInvite): Promise<AvailabilityInvite>
-  findInviteByToken(token: string): Promise<AvailabilityInvite | null>
-  /** Atomically store the applicant's picks, only while `token` is still the current one; null otherwise. */
-  updateInviteSlots(token: string, slots: string[], submittedAt: string): Promise<AvailabilityInvite | null>
-  invitesForEvent(eventId: string): Promise<AvailabilityInvite[]>
-  invitesForCandidate(candidateId: string): Promise<AvailabilityInvite[]>
 }
 
 export const isoNow = () => new Date().toISOString()

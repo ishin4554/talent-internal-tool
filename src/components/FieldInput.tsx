@@ -1,6 +1,8 @@
 import { useId } from 'react'
 import type { FormField } from '../../shared/types.ts'
+import { formatSlotRanges } from '../../shared/availability.ts'
 import { RichText } from './RichText.tsx'
+import { SlotPicker } from './SlotPicker.tsx'
 
 export type FieldValue = string | boolean | string[]
 
@@ -58,6 +60,29 @@ function Choices({ field: f, value, error, onChange }: Props) {
   )
 }
 
+/** Time question: tap or drag on the day × time grid; the picked ranges are read back underneath. */
+function Slots({ field: f, value, error, onChange }: Props) {
+  const ids = useDescribedBy(f, error)
+  const picked = Array.isArray(value) ? value : []
+  const summary = f.availability ? formatSlotRanges(f.availability, picked) : ''
+  return (
+    <fieldset className="field slots-field" aria-invalid={Boolean(error)} aria-describedby={ids.describedBy}>
+      <legend><Label f={f} /></legend>
+      <Help f={f} id={ids.help} />
+      <span className="field-help">點格子選擇，按住拖曳可以一次選一整塊；再點一次取消。時間為台灣時間。</span>
+      {f.availability ? (
+        <SlotPicker survey={f.availability} value={picked} onChange={onChange} />
+      ) : (
+        <span className="field-help">這題的時段還沒設定好。</span>
+      )}
+      <p className="slot-picked small" aria-live="polite">
+        {summary ? <>已選：{summary}</> : <span className="muted">還沒選任何時段</span>}
+      </p>
+      <Err error={error} id={ids.err} />
+    </fieldset>
+  )
+}
+
 export function FieldInput(props: Props) {
   const f = props.field
   if (f.type === 'section') {
@@ -69,6 +94,7 @@ export function FieldInput(props: Props) {
     )
   }
   if (f.type === 'radio' || f.type === 'checkboxes') return <Choices {...props} />
+  if (f.type === 'availability') return <Slots {...props} />
   return <SingleInput {...props} />
 }
 

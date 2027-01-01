@@ -4,6 +4,7 @@ import { type FieldType, type FormField, OPTION_TYPES } from '../../../../shared
 import { optionMarker, TYPE_META, typeMeta } from './fieldMeta.ts'
 import type { NewFieldKind } from './formOps.ts'
 import { OptionsEditor } from './OptionsEditor.tsx'
+import { SlotSettings, slotSummary } from './SlotSettings.tsx'
 
 export interface CardDrag {
   dragging: boolean
@@ -95,6 +96,7 @@ function CardPreview({ field: f, error, onActivate }: { field: FormField; error?
           {options.length > 3 && <span className="muted">⋯ 另外 {options.length - 3} 個選項</span>}
         </span>
       )}
+      {f.type === 'availability' && f.availability && <span className="fb-preview-desc">▦ {slotSummary(f.availability)}</span>}
       {error && <span className="field-error">{error}</span>}
     </button>
   )
@@ -120,6 +122,7 @@ function CardEditor({ field: f, error, keyLocked, onChange, onDuplicate, onRemov
         onChange={(e) => onChange({ ...f, description: e.target.value || undefined })}
       />
       {OPTION_TYPES.includes(f.type) && <OptionsEditor field={f} onChange={onChange} />}
+      {f.type === 'availability' && f.availability && <SlotSettings field={{ ...f, availability: f.availability }} onChange={onChange} />}
       {error && <p className="field-error">{error}</p>}
       <details className="fb-advanced">
         <summary>進階設定</summary>

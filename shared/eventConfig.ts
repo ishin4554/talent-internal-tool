@@ -22,6 +22,10 @@ export interface ConfigIssue {
   target?: IssueTarget
 }
 
+/** Variables of the removed time survey stage (MIN-62); they would silently render empty. */
+const REMOVED_VARS = ['availabilityLink', 'availabilityDeadline']
+const removedVars = (a: EmailAction) => REMOVED_VARS.filter((v) => new RegExp(`\\{\\{\\s*${v}\\s*\\}\\}`).test(`${a.subject}\n${a.body}`))
+
 /** Config problems with the item each one belongs to; empty array means valid. */
 export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   const issues: ConfigIssue[] = []
@@ -43,6 +47,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   for (const d of duplicates(e.formFields.map((f) => f.key))) add(`欄位 key 重複：${d}`, fieldAt(e.formFields.map((f) => f.key).lastIndexOf(d)))
   for (const d of duplicates(e.stages.map((s) => s.id))) add(`狀態 id 重複：${d}`)
   e.formFields.forEach((f, i) => {
+    if (f.type === 'availability') for (const message of availabilityIssues(f.label, f.availability)) add(message, fieldAt(i))
     if (!OPTION_TYPES.includes(f.type)) return
     const options = f.options ?? []
     if (options.length === 0) add(`「${f.label}」需至少一個選項`, fieldAt(i))
@@ -54,10 +59,10 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
     for (const c of s.criteria) {
       if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) add(`「${s.name}」打分項目設定不正確`, { kind: 'stage', id: s.id })
     }
-    for (const message of availabilityIssues(s)) add(message, { kind: 'stage', id: s.id })
   }
   const checkActions = (actions: EmailAction[], target: IssueTarget) => {
     for (const a of actions) {
+      for (const v of removedVars(a)) add(`信件用了已移除的 {{${v}}}（時間調查連結改成報名表的「可面試時段」題），請從內容拿掉`, target)
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       if (to.length === 0) add('寄信動作缺少收件人', target)
