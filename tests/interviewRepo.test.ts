@@ -48,6 +48,20 @@ describe(`interview repo (${STORE})`, () => {
     expect(await repo.schedulesForEvent(event.id)).toEqual([saved])
   })
 
+  it('remembers revoked interviewers per event until cleared', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    const other = await repo.createEvent(eventInput)
+    await repo.setInterviewerRevoked('u1', event.id, true)
+    await repo.setInterviewerRevoked('u1', event.id, true)
+    await repo.setInterviewerRevoked('u2', other.id, true)
+    expect(await repo.revokedInterviewers(event.id)).toEqual(['u1'])
+    await repo.saveEvent({ ...event, headcount: 9 })
+    expect(await repo.revokedInterviewers(event.id)).toEqual(['u1'])
+    await repo.setInterviewerRevoked('u1', event.id, false)
+    expect(await repo.revokedInterviewers(event.id)).toEqual([])
+  })
+
   it('commitMove merges interviewer emails of one group into the pending email per recipient', async () => {
     const repo = makeRepo(tick)
     const event = await repo.createEvent(eventInput)

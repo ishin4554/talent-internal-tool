@@ -21,7 +21,7 @@ interface Props {
 }
 
 function toInput(e: EventWithRole): EventInput {
-  const { id: _id, createdAt: _c, role: _r, candidateCount: _n, revokedInterviewerIds: _rv, ...rest } = e
+  const { id: _id, createdAt: _c, role: _r, candidateCount: _n, ...rest } = e
   return rest
 }
 

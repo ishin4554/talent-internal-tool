@@ -242,6 +242,13 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
         return next
       }),
 
+    revokedInterviewers: async (eventId) =>
+      db.prepare('SELECT user_id FROM interviewer_revocations WHERE event_id = ?').all(eventId).map((r) => String(r.user_id)),
+    async setInterviewerRevoked(userId, eventId, revoked) {
+      if (revoked) db.prepare('INSERT OR IGNORE INTO interviewer_revocations (event_id, user_id) VALUES (?, ?)').run(eventId, userId)
+      else db.prepare('DELETE FROM interviewer_revocations WHERE event_id = ? AND user_id = ?').run(eventId, userId)
+    },
+
     // outbox
     insertEmail: async (e) => insertEmail(e),
     saveEmail: async (mail) => saveEmail(mail),

@@ -107,6 +107,13 @@ export interface Repo {
   /** Atomically read-modify-write one role's schedule. */
   updateSchedule(eventId: string, roleId: string, change: ScheduleChange): Promise<RoleSchedule>
 
+  /**
+   * Users an admin removed from an event. Kept apart from the event so a settings save can never drop it: they cannot
+   * be appointed interviewer there again until an admin grants them a permission on it.
+   */
+  revokedInterviewers(eventId: string): Promise<string[]>
+  setInterviewerRevoked(userId: string, eventId: string, revoked: boolean): Promise<void>
+
   // outbox
   insertEmail(e: NewEmail): Promise<OutboxEmail>
   saveEmail(mail: OutboxEmail): Promise<OutboxEmail>

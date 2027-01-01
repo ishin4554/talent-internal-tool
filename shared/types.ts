@@ -121,11 +121,6 @@ export interface RecruitEvent {
   roles?: RecruitRole[]
   /** Key of the 可面試時段 question used to schedule role interviews; with only one such question it is used automatically. */
   scheduleFieldKey?: string
-  /**
-   * Server-managed: users an admin removed from this event. They cannot be appointed interviewer again (a stale
-   * settings page would otherwise hand their access back) until an admin grants them a permission on it.
-   */
-  revokedInterviewerIds?: string[]
   createdAt: string
 }
 

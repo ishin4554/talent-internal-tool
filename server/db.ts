@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS role_schedules (
   event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, role_id TEXT NOT NULL, data TEXT NOT NULL,
   PRIMARY KEY (event_id, role_id)
 );
+CREATE TABLE IF NOT EXISTS interviewer_revocations (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id TEXT NOT NULL, PRIMARY KEY (event_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS outbox (
   id TEXT PRIMARY KEY, event_id TEXT NOT NULL, candidate_id TEXT NOT NULL, data TEXT NOT NULL, created_at TEXT NOT NULL
 );

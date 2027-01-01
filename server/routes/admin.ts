@@ -40,8 +40,9 @@ export const adminRoutes = router()
     const repo = c.get('repo')
     if (!(await repo.findUser(c.req.param('id')))) return fail(c, 404, '找不到使用者')
     if (!(await repo.findEvent(eventId))) return fail(c, 404, '找不到招募事件')
+    // Record a revocation before removing the permission, so no concurrent settings save can grant it back.
+    if (role === null) await syncRevocation(repo, c.req.param('id'), eventId, true)
     await repo.setPermission(c.req.param('id'), eventId, role)
-    // Revoking access also ends interviewing there, and no later settings save can grant it back.
-    await syncRevocation(repo, c.req.param('id'), eventId, role === null)
+    if (role !== null) await syncRevocation(repo, c.req.param('id'), eventId, false)
     return ok(c, await repo.permissionsForUser(c.req.param('id')))
   })

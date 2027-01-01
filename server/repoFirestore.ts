@@ -46,6 +46,7 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   const applyMail = col('applyMail')
   const interviewerSlots = col('interviewerSlots')
   const roleSchedules = col('roleSchedules')
+  const revocations = col('interviewerRevocations')
   const ref = (c: CollectionReference, id: string) => (isValidDocId(id) ? c.doc(id) : null)
 
   async function deleteAll(query: Query, limit?: number) {
@@ -301,6 +302,12 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
         t.set(r, { eventId, data: JSON.stringify(next) })
         return next
       }),
+
+    revokedInterviewers: async (eventId) => (await revocations.where('eventId', '==', eventId).get()).docs.map((d) => String(d.data().userId)),
+    async setInterviewerRevoked(userId, eventId, revoked) {
+      const r = revocations.doc(compositeId(eventId, userId))
+      await (revoked ? r.set({ eventId, userId }) : r.delete())
+    },
 
     // outbox
     async insertEmail(e) {

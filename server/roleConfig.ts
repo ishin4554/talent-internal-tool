@@ -8,12 +8,10 @@ import type { Repo } from './repo.ts'
  * Role settings on save (MIN-95): the role question follows the roles, interviewers must be existing users and a role
  * someone applied for cannot be removed. Returns the input to validate and store.
  */
-export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Candidate[] = [], current?: RecruitEvent): Promise<EventInput> {
-  // Never taken from the request: only admins change who is revoked.
-  const { revokedInterviewerIds: _ignored, ...submitted } = raw
-  const revoked = new Set(current?.revokedInterviewerIds ?? [])
-  const cleaned = { ...submitted, roles: submitted.roles?.map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => !revoked.has(id)) })) }
-  const input: EventInput = syncRoleField(submitted.roles ? cleaned : submitted)
+export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Candidate[] = [], eventId?: string): Promise<EventInput> {
+  const revoked = new Set(eventId ? await repo.revokedInterviewers(eventId) : [])
+  const cleaned = raw.roles ? { ...raw, roles: raw.roles.map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => !revoked.has(id)) })) } : raw
+  const input: EventInput = syncRoleField(cleaned)
   const roles = rolesOf(input)
   const wanted = [...new Set(roles.flatMap((r) => r.interviewerIds))]
   if (wanted.length > 0) {
@@ -23,7 +21,7 @@ export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Cand
   const kept = new Set(roles.map((r) => r.id))
   const orphan = candidates.find((c) => c.roleId && !kept.has(c.roleId))
   if (orphan) throw new HttpError(400, `仍有人報名要刪除的角色（${orphan.answers.appliedRole ?? orphan.roleId}），不能刪除`)
-  return current?.revokedInterviewerIds?.length ? { ...input, revokedInterviewerIds: current.revokedInterviewerIds } : input
+  return input
 }
 
 const interviewerIds = (e: Pick<RecruitEvent, 'roles'>) => new Set(rolesOf(e).flatMap((r) => r.interviewerIds))
@@ -38,10 +36,10 @@ export async function grantInterviewers(repo: Repo, event: RecruitEvent, before?
   const ids = [...interviewerIds(event)].filter((id) => !previous.has(id))
   if (ids.length === 0) return
   // Re-read revocations just before granting, to keep the window for a concurrent admin revoke as small as possible.
-  const [perms, users, fresh] = await Promise.all([repo.listPermissions(), repo.listUsers(), repo.findEvent(event.id)])
+  const [perms, users, revokedIds] = await Promise.all([repo.listPermissions(), repo.listUsers(), repo.revokedInterviewers(event.id)])
   const admins = new Set(users.filter((u) => u.isAdmin).map((u) => u.id))
   const member = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
-  const revoked = new Set(fresh?.revokedInterviewerIds ?? [])
+  const revoked = new Set(revokedIds)
   await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id) && !revoked.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
 }
 
@@ -59,10 +57,8 @@ export async function removeDeletedInterviewer(repo: Repo, userId: string): Prom
  * so a settings page loaded earlier cannot appoint (and re-grant) them again; granting any permission forgets that.
  */
 export async function syncRevocation(repo: Repo, userId: string, eventId: string, revoked: boolean): Promise<void> {
+  await repo.setInterviewerRevoked(userId, eventId, revoked)
+  if (!revoked) return
   const event = await repo.findEvent(eventId)
-  if (!event) return
-  const others = (event.revokedInterviewerIds ?? []).filter((id) => id !== userId)
-  const next = revoked ? { ...withoutInterviewer(event, userId), revokedInterviewerIds: [...others, userId] } : { ...event, revokedInterviewerIds: others }
-  if (!revoked && others.length === (event.revokedInterviewerIds ?? []).length) return
-  await repo.saveEvent(next)
+  if (event && interviewerIds(event).has(userId)) await repo.saveEvent(withoutInterviewer(event, userId))
 }

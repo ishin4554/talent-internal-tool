@@ -292,7 +292,7 @@ describe('revoked interviewers', () => {
     const stale = (await call(`/api/events/${eventId}`, { cookie: opCk })).data
     await call(`/api/admin/users/${ids.engId}/permissions`, { method: 'PUT', body: { eventId, role: null }, cookie: adminCk })
     const { id: _i, createdAt: _c2, role: _r, candidateCount: _n, ...input } = stale
-    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: { ...input, revokedInterviewerIds: [] } })
+    const saved = await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: input })
     expect(saved.data.roles[1].interviewerIds).toEqual([])
     const perms = async () => (await call('/api/admin/users', { cookie: adminCk })).data.find((u: any) => u.id === ids.engId).permissions
     expect(await perms()).toEqual([])
