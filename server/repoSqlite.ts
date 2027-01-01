@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { normalizeEvent } from '../shared/normalize.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
-import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
+import { type Candidate, type EventPermission, type EventRole, type InterviewerSlots, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type RoleSchedule, type Score, type User } from '../shared/types.ts'
 import type { Db } from './db.ts'
 import {
-  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, type Repo, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
+  type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type NewUser, planQueue, type Repo, type RepoOptions, type ScoreInput, SESSION_TTL_MS,
 } from './repo.ts'
 
 type Row = Record<string, unknown>
@@ -187,7 +187,11 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       return tx(() => {
         if (findCandidate(next.id)?.stageId !== expectedStageId) return null
         saveCandidate(next)
-        return emails.map(insertEmail)
+        const pending = emails.some((e) => e.group)
+          ? db.prepare('SELECT data FROM outbox WHERE event_id = ? ORDER BY created_at').all(next.eventId).map((r) => parse<OutboxEmail>(r)!)
+          : []
+        const { merged, fresh } = planQueue(pending, emails)
+        return [...merged.map(saveEmail), ...fresh.map(insertEmail)]
       })
     },
     claimApplyMail: async (eventId, email) =>
@@ -213,6 +217,30 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       ).run(score.id, score.candidateId, score.stageId, score.userId, JSON.stringify(score))
       return score
     },
+
+    // interview scheduling
+    interviewerSlotsForEvent: async (eventId) =>
+      db.prepare('SELECT data FROM interviewer_slots WHERE event_id = ?').all(eventId).map((r) => parse<InterviewerSlots>(r)!),
+    async saveInterviewerSlots(input) {
+      const row: InterviewerSlots = { ...input, updatedAt: now() }
+      db.prepare(
+        `INSERT INTO interviewer_slots (event_id, role_id, user_id, data) VALUES (?, ?, ?, ?)
+         ON CONFLICT(event_id, role_id, user_id) DO UPDATE SET data = excluded.data`,
+      ).run(row.eventId, row.roleId, row.userId, JSON.stringify(row))
+      return row
+    },
+    schedulesForEvent: async (eventId) =>
+      db.prepare('SELECT data FROM role_schedules WHERE event_id = ?').all(eventId).map((r) => parse<RoleSchedule>(r)!),
+    updateSchedule: async (eventId, roleId, change) =>
+      tx(() => {
+        const cur = parse<RoleSchedule>(db.prepare('SELECT data FROM role_schedules WHERE event_id = ? AND role_id = ?').get(eventId, roleId))
+        const next: RoleSchedule = { eventId, roleId, ...change(cur), updatedAt: now() }
+        db.prepare(
+          `INSERT INTO role_schedules (event_id, role_id, data) VALUES (?, ?, ?)
+           ON CONFLICT(event_id, role_id) DO UPDATE SET data = excluded.data`,
+        ).run(eventId, roleId, JSON.stringify(next))
+        return next
+      }),
 
     // outbox
     insertEmail: async (e) => insertEmail(e),

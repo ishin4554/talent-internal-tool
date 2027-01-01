@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { validateSubmission } from '../../shared/form.ts'
+import { ROLE_FIELD_KEY, roleIdForAnswer, rolesOf } from '../../shared/roles.ts'
 import type { Candidate } from '../../shared/types.ts'
 import { applyEmailsFor } from '../../shared/workflow.ts'
 import { sendApplyEmails } from '../applyMail.ts'
@@ -27,6 +28,7 @@ export const publicRoutes = router()
     const duplicate = (await repo.listCandidates(event.id)).some((x) => x.email === email)
     const firstStage = event.stages[0]
     const now = repo.now()
+    const roleId = roleIdForAnswer(rolesOf(event), result.answers[ROLE_FIELD_KEY])
     const candidate: Candidate = {
       id: randomUUID(),
       eventId: event.id,
@@ -37,6 +39,7 @@ export const publicRoutes = router()
       history: [{ from: null, to: firstStage.id, byUserId: null, at: now }],
       createdAt: now,
       ...(duplicate ? { duplicate: true } : {}),
+      ...(roleId ? { roleId } : {}),
     }
     await repo.insertCandidate(candidate)
     // Sent after responding: a slow or failing mail service never fails or delays the application.

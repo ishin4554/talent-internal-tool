@@ -9,6 +9,7 @@ import { adminRoutes } from './routes/admin.ts'
 import { authRoutes, meRoutes, SESSION_COOKIE } from './routes/auth.ts'
 import { candidateRoutes } from './routes/candidates.ts'
 import { eventRoutes } from './routes/events.ts'
+import { interviewRoutes } from './routes/interviews.ts'
 import { outboxRoutes } from './routes/outbox.ts'
 import { publicRoutes } from './routes/public.ts'
 
@@ -53,6 +54,7 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
   authed.route('/me', meRoutes)
   authed.route('/admin', adminRoutes)
   authed.route('/events', eventRoutes)
+  authed.route('/events', interviewRoutes)
   authed.route('/candidates', candidateRoutes)
   authed.route('/outbox', outboxRoutes)
 

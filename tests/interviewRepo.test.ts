@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest'
+import type { Repo } from '../server/repo.ts'
+import type { EmailGroup } from '../shared/types.ts'
+import { makeEvent } from './fixtures.ts'
+import { makeRepo, STORE } from './store.ts'
+
+const { id: _id, createdAt: _c, ...eventInput } = makeEvent()
+let clock = Date.parse('2027-01-05T00:00:00Z')
+const tick = () => new Date((clock += 1000)).toISOString()
+
+async function candidate(repo: Repo, eventId: string, id: string) {
+  return repo.insertCandidate({
+    id, eventId, stageId: 's-applied', name: id, email: `${id}@x.com`, roleId: 'r1',
+    answers: {}, history: [{ from: null, to: 's-applied', byUserId: null, at: tick() }], createdAt: tick(),
+  })
+}
+
+const group = (candidateId: string, name: string, key = 'k1'): EmailGroup => ({
+  key, candidateIds: [candidateId], candidateNames: [name],
+  template: { subject: 'S', body: '候選人：{{candidates}}' }, vars: {}, rendered: { subject: 'S', body: `候選人：${name}` },
+})
+
+describe(`interview repo (${STORE})`, () => {
+  it('keeps one slot list per interviewer and role, replaced on save', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    await repo.saveInterviewerSlots({ eventId: event.id, roleId: 'r1', userId: 'u1', slots: ['a'] })
+    await repo.saveInterviewerSlots({ eventId: event.id, roleId: 'r1', userId: 'u2', slots: ['b'] })
+    await repo.saveInterviewerSlots({ eventId: event.id, roleId: 'r1', userId: 'u1', slots: ['c', 'd'] })
+    await repo.saveInterviewerSlots({ eventId: event.id, roleId: 'r2', userId: 'u1', slots: ['e'] })
+    const other = await repo.createEvent(eventInput)
+    await repo.saveInterviewerSlots({ eventId: other.id, roleId: 'r1', userId: 'u1', slots: ['x'] })
+    const list = (await repo.interviewerSlotsForEvent(event.id)).map(({ roleId, userId, slots }) => ({ roleId, userId, slots }))
+    expect(list.sort((a, b) => `${a.roleId}${a.userId}`.localeCompare(`${b.roleId}${b.userId}`))).toEqual([
+      { roleId: 'r1', userId: 'u1', slots: ['c', 'd'] },
+      { roleId: 'r1', userId: 'u2', slots: ['b'] },
+      { roleId: 'r2', userId: 'u1', slots: ['e'] },
+    ])
+  })
+
+  it('updates a role schedule from its current value', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    expect(await repo.schedulesForEvent(event.id)).toEqual([])
+    await repo.updateSchedule(event.id, 'r1', (cur) => ({ time: 't1', individual: cur?.individual ?? {} }))
+    const saved = await repo.updateSchedule(event.id, 'r1', (cur) => ({ time: cur?.time ?? null, individual: { ...cur?.individual, c1: 't2' } }))
+    expect(saved).toMatchObject({ eventId: event.id, roleId: 'r1', time: 't1', individual: { c1: 't2' } })
+    expect(await repo.schedulesForEvent(event.id)).toEqual([saved])
+  })
+
+  it('commitMove merges interviewer emails of one group into the pending email per recipient', async () => {
+    const repo = makeRepo(tick)
+    const event = await repo.createEvent(eventInput)
+    const a = await candidate(repo, event.id, 'ca')
+    const b = await candidate(repo, event.id, 'cb')
+    const mail = (c: string, name: string, to: string, key?: string) => ({ eventId: event.id, candidateId: c, to, subject: 'S', body: `候選人：${name}`, group: group(c, name, key) })
+    await repo.commitMove({ ...a, stageId: 's-interview' }, 's-applied', [
+      { eventId: event.id, candidateId: a.id, to: 'ca@x.com', subject: 'hi', body: 'x' },
+      mail(a.id, 'ca', 'i1@m.org'),
+    ])
+    const queued = await repo.commitMove({ ...b, stageId: 's-interview' }, 's-applied', [mail(b.id, 'cb', 'i1@m.org'), mail(b.id, 'cb', 'i2@m.org'), mail(b.id, 'cb', 'i1@m.org', 'k2')])
+    expect(queued?.map((m) => m.body)).toEqual(['候選人：ca、cb', '候選人：cb', '候選人：cb'])
+    const outbox = await repo.outboxForEvent(event.id)
+    expect(outbox).toHaveLength(4)
+    expect(outbox.filter((m) => m.to === 'i1@m.org').map((m) => m.body).sort()).toEqual(['候選人：ca、cb', '候選人：cb'])
+  })
+})

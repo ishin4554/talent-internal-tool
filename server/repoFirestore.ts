@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { normalizeEvent } from '../shared/normalize.ts'
 import { type CollectionReference, type DocumentData, FieldValue, type Firestore, type Query } from '@google-cloud/firestore'
-import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
+import { type Candidate, type EventPermission, type EventRole, type InterviewerSlots, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type RoleSchedule, type Score, type User } from '../shared/types.ts'
 import {
-  byAdminThenEmail, type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, type Repo, type RepoOptions, SESSION_TTL_MS,
+  byAdminThenEmail, type EmailPatch, EmailTakenError, isoNow, type LoginCode, type NewEmail, planQueue, type Repo, type RepoOptions, SESSION_TTL_MS,
 } from './repo.ts'
 
 export interface FirestoreRepoOptions extends RepoOptions {
@@ -44,6 +44,8 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   const meta = col('meta')
   const loginThrottle = col('loginThrottle')
   const applyMail = col('applyMail')
+  const interviewerSlots = col('interviewerSlots')
+  const roleSchedules = col('roleSchedules')
   const ref = (c: CollectionReference, id: string) => (isValidDocId(id) ? c.doc(id) : null)
 
   async function deleteAll(query: Query, limit?: number) {
@@ -75,7 +77,9 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
     })
   }
   const newMail = (e: NewEmail): OutboxEmail => ({ ...e, id: randomUUID(), createdAt: now(), status: 'pending' })
-  const mailDoc = (m: OutboxEmail) => ({ eventId: m.eventId, candidateId: m.candidateId, createdAt: m.createdAt, data: JSON.stringify(m) })
+  const mailDoc = (m: OutboxEmail) => ({
+    eventId: m.eventId, candidateId: m.candidateId, createdAt: m.createdAt, data: JSON.stringify(m), ...(m.group ? { groupKey: m.group.key } : {}),
+  })
 
   return {
     now,
@@ -244,10 +248,16 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       fs.runTransaction(async (t) => {
         const r = candidates.doc(next.id)
         if (parse<Candidate>((await t.get(r)).data())?.stageId !== expectedStageId) return null
+        const keys = [...new Set(emails.flatMap((e) => (e.group ? [e.group.key] : [])))]
+        // Reads must come before writes in a Firestore transaction.
+        const snaps = await Promise.all(keys.map((k) => t.get(outbox.where('eventId', '==', next.eventId).where('groupKey', '==', k))))
+        const pending = snaps.flatMap((s) => s.docs.map((d) => parse<OutboxEmail>(d.data())!)).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        const { merged, fresh } = planQueue(pending, emails)
         t.update(r, { data: JSON.stringify(next) })
-        const queued = emails.map(newMail)
-        for (const m of queued) t.create(outbox.doc(m.id), mailDoc(m))
-        return queued
+        for (const m of merged) t.update(outbox.doc(m.id), { data: JSON.stringify(m) })
+        const created = fresh.map(newMail)
+        for (const m of created) t.create(outbox.doc(m.id), mailDoc(m))
+        return [...merged, ...created]
       }),
     async claimApplyMail(eventId, email) {
       try {
@@ -272,6 +282,24 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
         const score: Score = { ...input, id: parse<Score>(prevSnap.data())?.id ?? randomUUID(), updatedAt: now() }
         t.set(r, { candidateId: input.candidateId, eventId, stageId: input.stageId, userId: input.userId, data: JSON.stringify(score) })
         return score
+      }),
+
+    // interview scheduling
+    interviewerSlotsForEvent: async (eventId) =>
+      (await interviewerSlots.where('eventId', '==', eventId).get()).docs.map((d) => parse<InterviewerSlots>(d.data())!),
+    async saveInterviewerSlots(input) {
+      const row: InterviewerSlots = { ...input, updatedAt: now() }
+      await interviewerSlots.doc(compositeId(row.eventId, row.roleId, row.userId)).set({ eventId: row.eventId, data: JSON.stringify(row) })
+      return row
+    },
+    schedulesForEvent: async (eventId) =>
+      (await roleSchedules.where('eventId', '==', eventId).get()).docs.map((d) => parse<RoleSchedule>(d.data())!),
+    updateSchedule: (eventId, roleId, change) =>
+      fs.runTransaction(async (t) => {
+        const r = roleSchedules.doc(compositeId(eventId, roleId))
+        const next: RoleSchedule = { eventId, roleId, ...change(parse<RoleSchedule>((await t.get(r)).data())), updatedAt: now() }
+        t.set(r, { eventId, data: JSON.stringify(next) })
+        return next
       }),
 
     // outbox
