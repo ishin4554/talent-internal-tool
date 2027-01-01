@@ -244,10 +244,23 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
 
     revokedInterviewers: async (eventId) =>
       db.prepare('SELECT user_id FROM interviewer_revocations WHERE event_id = ?').all(eventId).map((r) => String(r.user_id)),
-    async setInterviewerRevoked(userId, eventId, revoked) {
-      if (revoked) db.prepare('INSERT OR IGNORE INTO interviewer_revocations (event_id, user_id) VALUES (?, ?)').run(eventId, userId)
-      else db.prepare('DELETE FROM interviewer_revocations WHERE event_id = ? AND user_id = ?').run(eventId, userId)
-    },
+    revokeEventAccess: async (userId, eventId) =>
+      tx(() => {
+        db.prepare('INSERT OR IGNORE INTO interviewer_revocations (event_id, user_id) VALUES (?, ?)').run(eventId, userId)
+        db.prepare('DELETE FROM permissions WHERE user_id = ? AND event_id = ?').run(userId, eventId)
+      }),
+    grantEventAccess: async (userId, eventId, role) =>
+      tx(() => {
+        db.prepare('DELETE FROM interviewer_revocations WHERE event_id = ? AND user_id = ?').run(eventId, userId)
+        db.prepare(
+          'INSERT INTO permissions (user_id, event_id, role) VALUES (?, ?, ?) ON CONFLICT(user_id, event_id) DO UPDATE SET role = excluded.role',
+        ).run(userId, eventId, role)
+      }),
+    grantScorerUnlessRevoked: async (userId, eventId) =>
+      tx(() => {
+        if (db.prepare('SELECT 1 FROM interviewer_revocations WHERE event_id = ? AND user_id = ?').get(eventId, userId)) return false
+        return db.prepare("INSERT OR IGNORE INTO permissions (user_id, event_id, role) VALUES (?, ?, 'scorer')").run(userId, eventId).changes === 1
+      }),
 
     // outbox
     insertEmail: async (e) => insertEmail(e),

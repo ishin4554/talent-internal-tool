@@ -52,14 +52,22 @@ describe(`interview repo (${STORE})`, () => {
     const repo = makeRepo(tick)
     const event = await repo.createEvent(eventInput)
     const other = await repo.createEvent(eventInput)
-    await repo.setInterviewerRevoked('u1', event.id, true)
-    await repo.setInterviewerRevoked('u1', event.id, true)
-    await repo.setInterviewerRevoked('u2', other.id, true)
-    expect(await repo.revokedInterviewers(event.id)).toEqual(['u1'])
+    const u1 = (await repo.createUser({ email: 'u1@x.org', name: 'U1' })).id
+    const u2 = (await repo.createUser({ email: 'u2@x.org', name: 'U2' })).id
+    await repo.setPermission(u1, event.id, 'operator')
+    await repo.revokeEventAccess(u1, event.id)
+    await repo.revokeEventAccess(u1, event.id)
+    await repo.revokeEventAccess(u2, other.id)
+    expect(await repo.revokedInterviewers(event.id)).toEqual([u1])
+    expect(await repo.permissionsForUser(u1)).toEqual([])
     await repo.saveEvent({ ...event, headcount: 9 })
-    expect(await repo.revokedInterviewers(event.id)).toEqual(['u1'])
-    await repo.setInterviewerRevoked('u1', event.id, false)
+    expect(await repo.revokedInterviewers(event.id)).toEqual([u1])
+    expect(await repo.grantScorerUnlessRevoked(u1, event.id)).toBe(false)
+    expect(await repo.grantScorerUnlessRevoked(u2, event.id)).toBe(true)
+    expect(await repo.grantScorerUnlessRevoked(u2, event.id)).toBe(false)
+    await repo.grantEventAccess(u1, event.id, 'scorer')
     expect(await repo.revokedInterviewers(event.id)).toEqual([])
+    expect((await repo.permissionsForUser(u1)).map((p) => p.role)).toEqual(['scorer'])
   })
 
   it('commitMove merges interviewer emails of one group into the pending email per recipient', async () => {

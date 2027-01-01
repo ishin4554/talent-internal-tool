@@ -304,10 +304,24 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       }),
 
     revokedInterviewers: async (eventId) => (await revocations.where('eventId', '==', eventId).get()).docs.map((d) => String(d.data().userId)),
-    async setInterviewerRevoked(userId, eventId, revoked) {
-      const r = revocations.doc(compositeId(eventId, userId))
-      await (revoked ? r.set({ eventId, userId }) : r.delete())
-    },
+    revokeEventAccess: (userId, eventId) =>
+      fs.runTransaction(async (t) => {
+        t.set(revocations.doc(compositeId(eventId, userId)), { eventId, userId })
+        t.delete(permissions.doc(compositeId(userId, eventId)))
+      }),
+    grantEventAccess: (userId, eventId, role) =>
+      fs.runTransaction(async (t) => {
+        t.delete(revocations.doc(compositeId(eventId, userId)))
+        t.set(permissions.doc(compositeId(userId, eventId)), { userId, eventId, role })
+      }),
+    grantScorerUnlessRevoked: (userId, eventId) =>
+      fs.runTransaction(async (t) => {
+        const perm = permissions.doc(compositeId(userId, eventId))
+        const [revoked, existing] = await Promise.all([t.get(revocations.doc(compositeId(eventId, userId))), t.get(perm)])
+        if (revoked.exists || existing.exists) return false
+        t.create(perm, { userId, eventId, role: 'scorer' })
+        return true
+      }),
 
     // outbox
     async insertEmail(e) {

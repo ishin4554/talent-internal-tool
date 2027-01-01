@@ -112,7 +112,12 @@ export interface Repo {
    * be appointed interviewer there again until an admin grants them a permission on it.
    */
   revokedInterviewers(eventId: string): Promise<string[]>
-  setInterviewerRevoked(userId: string, eventId: string, revoked: boolean): Promise<void>
+  /** Atomically record the revocation and remove the user's permission on the event. */
+  revokeEventAccess(userId: string, eventId: string): Promise<void>
+  /** Atomically set a permission an admin granted and forget any revocation. */
+  grantEventAccess(userId: string, eventId: string, role: EventRole): Promise<void>
+  /** Atomically give scorer only if the user has no permission on the event and was not revoked there; true if granted. */
+  grantScorerUnlessRevoked(userId: string, eventId: string): Promise<boolean>
 
   // outbox
   insertEmail(e: NewEmail): Promise<OutboxEmail>

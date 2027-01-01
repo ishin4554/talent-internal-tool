@@ -1,6 +1,6 @@
 import type { EventInput } from '../shared/eventConfig.ts'
 import { rolesOf, syncRoleField } from '../shared/roles.ts'
-import type { Candidate, RecruitEvent } from '../shared/types.ts'
+import type { Candidate, EventRole, RecruitEvent } from '../shared/types.ts'
 import { HttpError } from './http.ts'
 import type { Repo } from './repo.ts'
 
@@ -35,12 +35,9 @@ export async function grantInterviewers(repo: Repo, event: RecruitEvent, before?
   const previous = before ? interviewerIds(before) : new Set<string>()
   const ids = [...interviewerIds(event)].filter((id) => !previous.has(id))
   if (ids.length === 0) return
-  // Re-read revocations just before granting, to keep the window for a concurrent admin revoke as small as possible.
-  const [perms, users, revokedIds] = await Promise.all([repo.listPermissions(), repo.listUsers(), repo.revokedInterviewers(event.id)])
-  const admins = new Set(users.filter((u) => u.isAdmin).map((u) => u.id))
-  const member = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
-  const revoked = new Set(revokedIds)
-  await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id) && !revoked.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
+  const admins = new Set((await repo.listUsers()).filter((u) => u.isAdmin).map((u) => u.id))
+  // The repo checks "no permission and not revoked" and grants in one transaction, so a concurrent revoke always wins.
+  await Promise.all(ids.filter((id) => !admins.has(id)).map((id) => repo.grantScorerUnlessRevoked(id, event.id)))
 }
 
 const withoutInterviewer = (e: RecruitEvent, userId: string): RecruitEvent =>
@@ -56,9 +53,9 @@ export async function removeDeletedInterviewer(repo: Repo, userId: string): Prom
  * An admin changed `userId`'s permission on the event. Revoking takes them off the interviewer lists and remembers it,
  * so a settings page loaded earlier cannot appoint (and re-grant) them again; granting any permission forgets that.
  */
-export async function syncRevocation(repo: Repo, userId: string, eventId: string, revoked: boolean): Promise<void> {
-  await repo.setInterviewerRevoked(userId, eventId, revoked)
-  if (!revoked) return
+export async function setEventAccess(repo: Repo, userId: string, eventId: string, role: EventRole | null): Promise<void> {
+  if (role !== null) return repo.grantEventAccess(userId, eventId, role)
+  await repo.revokeEventAccess(userId, eventId)
   const event = await repo.findEvent(eventId)
   if (event && interviewerIds(event).has(userId)) await repo.saveEvent(withoutInterviewer(event, userId))
 }

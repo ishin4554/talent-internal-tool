@@ -96,14 +96,13 @@ test('招募角色：設定角色與面試官 → 報名選角色 → 面試官�
   await apply(page, eventId, '張書瑜', 'shuyu.r@example.com', 'PM 引水人', ['2027-01-19T20:00'])
   await apply(page, eventId, '吳佳穎', 'chiaying.r@example.com', '工程引水人', ['2027-01-20T19:00'])
   await moveAll(page, eventId, ['林以安', '陳柏宇', '張書瑜'], 'review')
+  await page.goto('/')
   await logout(page)
 
   // 3. Interviewer: sees only their role; scores and ticks their times next to the scorecard
   await login(page, 'judge@mentorship.org')
   await page.goto(`/events/${eventId}`)
-  await expect(page.locator('.card-name')).toHaveText(['林以安', '陳柏宇', '張書瑜'], { useInnerText: true }).catch(async () => {
-    await expect(page.locator('.card-name')).toHaveCount(3)
-  })
+  await expect(page.locator('.card-name')).toHaveCount(3)
   await expect(page.getByText('吳佳穎')).toHaveCount(0)
   await page.getByRole('button', { name: /林以安/ }).click()
   const dialog = page.getByRole('dialog', { name: '人選詳細資料' })
