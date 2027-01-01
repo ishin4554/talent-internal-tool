@@ -1,5 +1,5 @@
 import { type Browser, expect, type Page, test } from '@playwright/test'
-import { eventId, login, mailCount } from './helpers.ts'
+import { eventId, landing, login, mailCount } from './helpers.ts'
 
 // MIN-44: guards and feedback added after the UX review. Runs on the shared seeded store after recruit-flow.
 test.describe.configure({ mode: 'serial' })
@@ -18,7 +18,7 @@ async function signIn(browser: Browser, page: Page, email: string) {
   }
   await page.context().addCookies(sessions.get(email)!)
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: '招募事件' })).toBeVisible()
+  await expect(landing(page)).toBeVisible()
 }
 
 const panelOf = (page: Page) => page.getByRole('dialog', { name: '人選詳細資料' })
@@ -118,22 +118,18 @@ test('#15 一次寄出多封信前要確認', async ({ browser, page }) => {
   await expect(page.locator('.pending-mail').first()).toBeVisible()
 })
 
-test('#8 #6 #7 面試官：預設只看待我打分、打完才能送出、之前階段的打分表收起來', async ({ browser, page }) => {
-  await openEvent(browser, page, 'judge@mentorship.org')
-  const onlyMine = page.getByRole('checkbox', { name: '只看待我打分' })
-  await expect(onlyMine).toBeChecked()
-  await expect(page.locator('.lane[data-stage="已報名"] .card')).toHaveCount(0)
-  await onlyMine.uncheck()
-  await expect(page.locator('.lane[data-stage="已報名"] .card').first()).toBeVisible()
-  await onlyMine.check()
+test('#8 #6 #7 面試官：待我打分的排前面、可以只看沒打的、打完才能送出、之前階段的打分表收起來', async ({ browser, page }) => {
+  await signIn(browser, page, 'judge@mentorship.org')
+  await page.goto(`/events/${await eventId(page)}`)
+  // MIN-98: scorers get the review page instead of the board
+  const list = page.getByRole('region', { name: '待 review 名單' })
+  await expect(list.locator('.review-row').first()).toContainText('待你打分')
+  await expect(list.locator('.review-row', { hasText: '已報名' }).first()).toBeVisible()
+  await list.getByRole('checkbox', { name: /只看我還沒打分的/ }).check()
+  await expect(list.locator('.review-row', { hasText: '已報名' })).toHaveCount(0)
 
-  await page.getByRole('link', { name: '名單' }).click()
-  await expect(page.getByRole('checkbox', { name: '只看待我打分' })).toBeChecked()
-  await expect(page.locator('tbody tr', { hasText: '已報名' })).toHaveCount(0)
-  await page.getByRole('link', { name: 'Pipeline' }).click()
-
-  await page.locator('.lane[data-stage="面試"]').getByRole('button', { name: /黃冠廷/ }).click()
-  const panel = panelOf(page)
+  await list.locator('.review-row', { hasText: '黃冠廷' }).click()
+  const panel = page.getByRole('dialog', { name: '報名者評分' })
   const current = panel.getByRole('region', { name: '面試打分表' })
   const send = current.getByRole('button', { name: '送出評分' })
   await expect(send).toBeDisabled()

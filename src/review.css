@@ -1,0 +1,30 @@
+/* Scorer review page (MIN-98) */
+.review-page { display: grid; gap: 16px; max-width: 860px; }
+.review-card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; }
+.review-card h2, .review-card h3 { font-size: 1.05rem; margin: 0 0 6px; }
+.review-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.review-head p { margin: 0; }
+.review-head .only-mine { margin: 4px 0 0; }
+.review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.review-row {
+  width: 100%; text-align: left; background: var(--paper); border: 1px solid var(--line); border-radius: 6px;
+  padding: 10px 12px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font: inherit; color: inherit;
+}
+.review-row:hover { border-color: var(--ink-2); }
+.review-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.review-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.review-name .tag { margin-left: 0; }
+.tag-todo { background: var(--buoy-soft); border-color: var(--buoy); }
+.review-score { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.review-missing { grid-column: 1 / -1; color: var(--signal); }
+.review-missing.muted { color: var(--muted); }
+.role-switch { display: flex; gap: 8px; flex-wrap: wrap; }
+.role-switch button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 18px; padding: 6px 14px; cursor: pointer; }
+.role-switch button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+@media (max-width: 760px) {
+  .review-card { padding: 14px 12px; }
+  .review-row { grid-template-columns: 1fr; padding: 12px; }
+  .review-score { white-space: normal; }
+  .slot-check { padding: 8px 10px; }
+}

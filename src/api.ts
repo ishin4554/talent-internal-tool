@@ -1,5 +1,6 @@
 import type { AvailabilitySummary } from '../shared/availability.ts'
 import type { InterviewOverview } from '../shared/interviewSchedule.ts'
+import type { ReviewOverview } from '../shared/review.ts'
 import type { AvailabilityConfig, Candidate, EventRole, OutboxEmail, RecruitEvent, Score, StageChange, User } from '../shared/types.ts'
 import type { ScoreSummary } from '../shared/scoring.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
@@ -34,6 +35,7 @@ export type CandidateDetail = {
 export type QuestionAvailability = { key: string; label: string; survey: AvailabilityConfig; summary: AvailabilitySummary }
 export type AdminUser = User & { permissions: { eventId: string; role: EventRole }[] }
 export type StaffUser = Pick<User, 'id' | 'name' | 'email'> & { role: EventRole | null; revoked: boolean }
+export type { ReviewGroup, ReviewOverview, ReviewRow } from '../shared/review.ts'
 export type { InterviewOverview, RoleInterview } from '../shared/interviewSchedule.ts'
 export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd' | 'headcount' | 'formFields'>
 
@@ -73,6 +75,7 @@ export const api = {
   assignRole: (eventId: string, candidateIds: string[], roleId: string | null) =>
     request<{ updated: number }>(`/events/${eventId}/assign-role`, { method: 'POST', body: { candidateIds, roleId } }),
   staff: (eventId: string) => request<StaffUser[]>(`/events/${eventId}/staff`),
+  review: (eventId: string) => request<ReviewOverview>(`/events/${eventId}/review`),
   interviews: (eventId: string) => request<InterviewOverview>(`/events/${eventId}/interviews`),
   saveMySlots: (eventId: string, roleId: string, slots: string[]) =>
     request(`/events/${eventId}/roles/${roleId}/my-slots`, { method: 'PUT', body: { slots } }),

@@ -29,8 +29,11 @@ export async function login(page: Page, email: string) {
   await expect(page.getByRole('heading', { name: '輸入登入碼' })).toBeVisible()
   await page.getByLabel('6 位數登入碼').fill(await readNewCode(email, before))
   await page.getByRole('button', { name: '登入' }).click()
-  await expect(page.getByRole('heading', { name: '招募事件' })).toBeVisible()
+  await expect(landing(page)).toBeVisible()
 }
+
+/** After login: the event list, or (someone who only scores one event, MIN-98) that event's review page. */
+export const landing = (page: Page) => page.getByRole('heading', { name: '招募事件' }).or(page.locator('.review-page'))
 
 export async function logout(page: Page) {
   await page.getByRole('button', { name: '登出' }).click()

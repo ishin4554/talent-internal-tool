@@ -136,6 +136,8 @@ test('admin 從設定頁複製、不帶成員；operator 和打分的人都沒�
   await logout(page)
 
   await login(page, 'judge@mentorship.org')
-  await expect(page.locator('a.event-row strong')).toHaveText(['第九屆引水人招募'])
+  // Only one event to score: straight to its review page (MIN-98); the copy is not in the rail either
+  await expect(page.locator('.review-page')).toBeVisible()
+  await expect(page.locator('.rail-link span')).toHaveText(['第九屆引水人招募'])
   await expect(page.getByRole('button', { name: /^複製/ })).toHaveCount(0)
 })
