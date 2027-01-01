@@ -23,7 +23,7 @@ describe('applyEmailsFor', () => {
   it('renders every action with the applicant variables', () => {
     const emails = applyEmailsFor(makeEvent({ applyEmails: CONFIRM }), makeCandidate())
     expect(emails).toEqual([
-      { to: 'ming@x.com', subject: '第九屆引水人招募｜已收到王小明的報名', body: '王小明 你好，你選了 PM，目前在「已報名」。' },
+      { to: 'ming@x.com', subject: '第九屆引水人招募｜已收到王小明的報名', body: '王小明 你好，你選了 ，目前在「已報名」。' }, // form answers never reach the applicant's email,
       { to: 'hr@m.org', subject: '新報名：王小明', body: 'ming@x.com' },
     ])
   })

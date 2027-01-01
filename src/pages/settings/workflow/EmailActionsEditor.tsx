@@ -7,12 +7,14 @@ interface Props {
   newAction: EmailAction
   /** What 人選本人 is called here (e.g. 報名者本人). */
   candidateLabel?: string
+  /** Optional warning under one email (e.g. variables that will render empty). */
+  noteFor?: (action: EmailAction) => string | null
 }
 
 const replaceAt = <T,>(list: T[], i: number, item: T) => list.map((x, j) => (j === i ? item : x))
 
 /** Recipient / subject / body editor shared by transition emails and apply emails. */
-export function EmailActionsEditor({ actions, onChange, newAction, candidateLabel = '人選本人' }: Props) {
+export function EmailActionsEditor({ actions, onChange, newAction, candidateLabel = '人選本人', noteFor }: Props) {
   const setA = (ai: number, a: EmailAction) => onChange(replaceAt(actions, ai, a))
   return (
     <>
@@ -31,6 +33,7 @@ export function EmailActionsEditor({ actions, onChange, newAction, candidateLabe
           </div>
           <input aria-label="主旨" value={a.subject} onChange={(e) => setA(ai, { ...a, subject: e.target.value })} />
           <textarea aria-label="內文" rows={5} value={a.body} onChange={(e) => setA(ai, { ...a, body: e.target.value })} />
+          {noteFor?.(a) && <p className="action-note small" role="note">{noteFor(a)}</p>}
         </div>
       ))}
       <button className="link-btn" onClick={() => onChange([...actions, newAction])}>＋ 寄信動作</button>
