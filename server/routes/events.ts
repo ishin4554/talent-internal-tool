@@ -1,3 +1,4 @@
+import { summarizeAvailability } from '../../shared/availability.ts'
 import { validateEventConfig } from '../../shared/eventConfig.ts'
 import { roleFor } from '../../shared/permissions.ts'
 import { summarizeScores } from '../../shared/scoring.ts'
@@ -63,6 +64,19 @@ export const eventRoutes = router()
       return { ...cand, summary, scoredByMe }
     })
     return ok(c, list.sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+  })
+  .get('/:id/availability', async (c) => {
+    // Interview scheduling is operator work; scorers see a candidate's answer in the detail panel.
+    const event = await eventFor(c, c.req.param('id'), 'operate')
+    const repo = c.get('repo')
+    const [candidates, invites] = await Promise.all([repo.listCandidates(event.id), repo.invitesForEvent(event.id)])
+    const people = [...candidates].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return ok(
+      c,
+      event.stages
+        .filter((s) => s.availability)
+        .map((s) => ({ stageId: s.id, name: s.name, survey: s.availability, summary: summarizeAvailability(s, people, invites, repo.now()) })),
+    )
   })
   .get('/:id/outbox', async (c) => {
     const event = await eventFor(c, c.req.param('id'), 'operate')

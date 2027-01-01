@@ -62,7 +62,7 @@ export function WorkflowCanvas({ flow, selected, counts, errorStages, errorTrans
             >
               <strong>{name.get(n.stage.id)}</strong>
               <span>
-                {crit > 0 ? `打分 ${crit} 項` : '不打分'}
+                {n.stage.availability ? '時間調查' : crit > 0 ? `打分 ${crit} 項` : '不打分'}
                 {count > 0 && <em>{count} 人</em>}
               </span>
             </button>

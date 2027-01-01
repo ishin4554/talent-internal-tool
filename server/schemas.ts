@@ -29,6 +29,16 @@ const stage = z.object({
   id,
   name: text(40),
   criteria: z.array(z.object({ id, label: text(80), max: z.number().int() })).max(20),
+  availability: z
+    .object({
+      startDate: text(10),
+      endDate: text(10),
+      dayStart: text(5),
+      dayEnd: text(5),
+      slotMinutes: z.number().int(),
+      linkTtlDays: z.number().int(),
+    })
+    .optional(),
 })
 const emailAction = z.object({
   type: z.literal('email'),

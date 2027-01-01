@@ -45,6 +45,16 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 
 沒有設定 `SMTP_URL` 時不會寄出任何信：登入碼印在 API 的終端機（或 `MAIL_FILE`），伺服器只聽 127.0.0.1。
 
+## 時間調查階段
+
+在設定的招募流程裡，把某個狀態的「狀態類型」改成「時間調查」，設定日期範圍、每天的起訖時間、每格長度和連結有效天數（時間都是台灣時間）。
+
+- 人選被移到這個狀態時會產生專屬連結。在切換信裡加上 `{{availabilityLink}}`（連結）和 `{{availabilityDeadline}}`（截止時間），信會跟其他切換信一樣先進「待寄信件」。
+- 報名者不用登入，用連結勾選可以面試的時段（可以拖曳整塊選取），截止前可以回來修改。連結只能讀寫自己的資料；過期、或人選已經離開這個狀態後，連結就不能再用。
+- 事件的「時間調查」分頁（只有 operator 看得到）：每個時段的人數熱度表（點格子看是哪些人）、每個人可以的時段、還沒填的名單。
+- 人選詳細資料會顯示他填的時段；operator 可以複製連結或「重新寄送連結」（產生新連結、舊連結失效、已填的時段保留，信件進待寄信件）。
+- 連結網址預設用 operator 當下使用的網址；要固定網域就設 `APP_URL`（例如 `https://recruit.example.org`）。
+
 ## 上線（Vercel + Firestore）
 
 正式環境：前端與 `/api` 都在 Vercel（Function region `hnd1`），資料在 Firestore（`asia-east1`）。
@@ -57,6 +67,7 @@ pnpm e2e:firestore               # E2E 跑在 Firestore emulator
 | `OTP_SECRET` | 必填、至少 32 字元（`openssl rand -hex 32`）；多個 instance 要共用同一把 |
 | `GCP_SERVICE_ACCOUNT_JSON` | service account 金鑰 JSON（或其 base64） |
 | `FIRESTORE_DATABASE_ID` | 選填，預設 `(default)` |
+| `APP_URL` | 選填，時間調查連結使用的網址；不設就用 operator 當下使用的網域 |
 
 缺任何必填變數，Function 啟動時直接報錯並列出缺哪些（不會印出值）。
 

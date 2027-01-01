@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { AvailabilityInvite } from '../shared/availability.ts'
 import { type CollectionReference, type DocumentData, FieldValue, type Firestore, type Query } from '@google-cloud/firestore'
 import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
 import {
@@ -43,6 +44,7 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   const meta = col('meta')
   const loginThrottle = col('loginThrottle')
   const applyMail = col('applyMail')
+  const availability = col('availability')
   const ref = (c: CollectionReference, id: string) => (isValidDocId(id) ? c.doc(id) : null)
 
   async function deleteAll(query: Query, limit?: number) {
@@ -302,5 +304,34 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
       (await outbox.where('eventId', '==', eventId).orderBy('createdAt', 'desc').get()).docs.map((d) => parse<OutboxEmail>(d.data())!),
     outboxForCandidate: async (candidateId) =>
       (await outbox.where('candidateId', '==', candidateId).orderBy('createdAt', 'desc').get()).docs.map((d) => parse<OutboxEmail>(d.data())!),
+
+    // time survey links: keyed by (candidate, stage); `token` is a queried field (single-field index, automatic)
+    async saveInvite(inv) {
+      await availability.doc(compositeId(inv.candidateId, inv.stageId)).set({
+        candidateId: inv.candidateId, eventId: inv.eventId, stageId: inv.stageId, token: inv.token, data: JSON.stringify(inv),
+      })
+      return inv
+    },
+    async findInviteByToken(token) {
+      const snap = await availability.where('token', '==', token).limit(1).get()
+      return snap.empty ? null : parse<AvailabilityInvite>(snap.docs[0].data())
+    },
+    async updateInviteSlots(token, slots, submittedAt) {
+      const snap = await availability.where('token', '==', token).limit(1).get()
+      if (snap.empty) return null
+      const r = snap.docs[0].ref
+      return fs.runTransaction(async (t) => {
+        // Re-read inside the transaction: a resend may have rotated the token since the query.
+        const d = (await t.get(r)).data()
+        if (d?.token !== token) return null
+        const next: AvailabilityInvite = { ...parse<AvailabilityInvite>(d)!, slots, submittedAt }
+        t.update(r, { data: JSON.stringify(next) })
+        return next
+      })
+    },
+    invitesForEvent: async (eventId) =>
+      (await availability.where('eventId', '==', eventId).get()).docs.map((d) => parse<AvailabilityInvite>(d.data())!),
+    invitesForCandidate: async (candidateId) =>
+      (await availability.where('candidateId', '==', candidateId).get()).docs.map((d) => parse<AvailabilityInvite>(d.data())!),
   }
 }

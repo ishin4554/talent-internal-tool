@@ -4,6 +4,7 @@ import { api } from '../api.ts'
 import { CandidatePanel } from '../components/CandidatePanel.tsx'
 import { reviewQueue } from '../outboxReview.ts'
 import { useAsync } from '../useAsync.ts'
+import { AvailabilityStatsPage } from './AvailabilityStats.tsx'
 import { CandidateList } from './CandidateList.tsx'
 import { OutboxPage } from './Outbox.tsx'
 import { PendingMailPage } from './PendingMail.tsx'
@@ -37,6 +38,7 @@ export function EventPage() {
   if (eventQ.error) return <p className="page error">{eventQ.error}</p>
   if (!event) return null
   const canOperate = event.role === 'operator'
+  const hasSurvey = event.stages.some((s) => s.availability)
   const base = `/events/${event.id}`
   const applyUrl = `${window.location.origin}/apply/${event.id}`
   // A choice applies to the event it was made on; another event starts from its own role default.
@@ -60,6 +62,7 @@ export function EventPage() {
       <nav className="tabs">
         <NavLink end to={base}>Pipeline</NavLink>
         <NavLink to={`${base}/list`}>名單</NavLink>
+        {canOperate && hasSurvey && <NavLink to={`${base}/availability`}>時間調查</NavLink>}
         {canOperate && <NavLink to={`${base}/settings`}>設定</NavLink>}
         {canOperate && (
           <NavLink to={`${base}/pending`}>
@@ -78,6 +81,7 @@ export function EventPage() {
           <Route path="pending" element={<PendingMailPage event={event} candidates={candQ.data ?? []} onSelect={select} onChanged={outboxQ.reload} />} />
         )}
         {canOperate && <Route path="outbox" element={<OutboxPage eventId={event.id} />} />}
+        {canOperate && <Route path="availability" element={<AvailabilityStatsPage eventId={event.id} onSelect={select} refreshKey={candQ.data} />} />}
       </Routes>
       {selected && (
         <CandidatePanel
