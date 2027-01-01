@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EmailAction, OutboxEmail } from '../shared/types.ts'
+import { validateEventConfig } from '../shared/eventConfig.ts'
+import { syncRoleField } from '../shared/roles.ts'
 import { mergeGroupedEmail, moveCandidate, templateVars } from '../shared/workflow.ts'
 import { makeCandidate, makeEvent } from './fixtures.ts'
 
@@ -35,7 +37,7 @@ describe('moveCandidate with interviewers', () => {
     expect(cand.group).toBeUndefined()
     expect(a).toMatchObject({ to: 'a@m.org', body: '候選人：王小明' })
     expect(b.to).toBe('b@m.org')
-    expect(a.group).toMatchObject({ key: 't1|r-pm|1/18（一）19:30–20:00', candidateIds: ['c1'], candidateNames: ['王小明'] })
+    expect(a.group).toMatchObject({ key: 't1|1|r-pm|1/18（一）19:30–20:00', candidateIds: ['c1'], candidateNames: ['王小明'] })
   })
   it('sends no interviewer email when the role has no interviewers', () => {
     const r = moveCandidate(event, makeCandidate({ roleId: 'r-pm' }), 's-interview', 'u-op', NOW, { interviewTime: '', interviewerEmails: [] })
@@ -66,5 +68,26 @@ describe('mergeGroupedEmail', () => {
   })
   it('keeps the email as is when the candidate is already in it', () => {
     expect(mergeGroupedEmail(stored, first.value.emails[1])?.body).toBe('候選人：王小明')
+  })
+})
+
+describe('interviewer email rules', () => {
+  it('keeps two interviewer emails of one transition apart', () => {
+    const other: EmailAction = { ...toInterviewers, subject: '第二封 {{interviewTime}}' }
+    const ev = makeEvent({ roles, transitions: event.transitions.map((t) => (t.id === 't1' ? { ...t, actions: [toInterviewers, other] } : t)) })
+    const r1 = moveCandidate(ev, makeCandidate({ roleId: 'r-pm' }), 's-interview', 'u-op', NOW, ctx)
+    const r2 = moveCandidate(ev, makeCandidate({ id: 'c2', name: '李小華', roleId: 'r-pm' }), 's-interview', 'u-op', NOW, ctx)
+    if (!r1.ok || !r2.ok) throw new Error('setup')
+    const stored: OutboxEmail = { ...r1.value.emails[0], id: 'm1', eventId: 'e1', candidateId: 'c1', createdAt: NOW, status: 'pending' }
+    const secondAction = r2.value.emails.find((e) => e.to === 'a@m.org' && e.subject.startsWith('第二封'))!
+    expect(mergeGroupedEmail(stored, secondAction)).toBeNull()
+  })
+  it('rejects per-candidate variables in interviewer emails and interviewer recipients on apply emails', () => {
+    const { id: _i, createdAt: _c, ...input } = makeEvent({ roles })
+    const bad = { ...toInterviewers, body: '{{name}} {{candidates}}' }
+    const withBad = { ...input, transitions: input.transitions.map((t) => (t.id === 't1' ? { ...t, actions: [bad] } : t)) }
+    expect(validateEventConfig(syncRoleField(withBad)).join()).toContain('不能用 {{name}}')
+    const applyBad = { ...input, applyEmails: { enabled: true, actions: [toInterviewers] } }
+    expect(validateEventConfig(syncRoleField(applyBad))).toContain('報名送出時的信不能寄給「該角色的面試官」')
   })
 })

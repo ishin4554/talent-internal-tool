@@ -140,6 +140,15 @@ describe('roles in event config', () => {
     expect(res.error).toContain('工程引水人')
   })
 
+  it('cannot remove every role once people applied by role', async () => {
+    const { eventId, opCk, input, apply } = await setup()
+    await apply('a', 'PM 引水人', ['2027-01-18T19:00'])
+    const transitions = input.transitions.map((t: any) => ({ ...t, actions: t.actions.filter((a: any) => a.recipient !== 'interviewers') }))
+    const res = await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: { ...input, transitions, roles: [] } })
+    expect(res.status).toBe(400)
+    expect(res.error).toContain('不能把角色全部刪除')
+  })
+
   it('stores the picked role on the application and requires one', async () => {
     const { eventId, opCk, apply } = await setup()
     expect((await apply('a', '', ['2027-01-18T19:00'])).status).toBe(400)

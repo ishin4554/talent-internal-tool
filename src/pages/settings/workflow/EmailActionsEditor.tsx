@@ -37,7 +37,7 @@ export function EmailActionsEditor({ actions, onChange, newAction, candidateLabe
           <input aria-label="主旨" value={a.subject} onChange={(e) => setA(ai, { ...a, subject: e.target.value })} />
           <textarea aria-label="內文" rows={5} value={a.body} onChange={(e) => setA(ai, { ...a, body: e.target.value })} />
           {a.recipient === 'interviewers' && (
-            <p className="muted small" role="note">同一個角色、同一個面試時間的人選一起換關時，每位面試官只會收到一封信，{'{{candidates}}'} 會列出這些人選。</p>
+            <p className="muted small" role="note">同一個角色、同一個面試時間的人選一起換關時，每位面試官只會收到一封信，{'{{candidates}}'} 會列出這些人選。這封信可以用 {'{{event}}'}、{'{{role}}'}、{'{{interviewTime}}'}、{'{{candidates}}'}、{'{{from}}'}、{'{{to}}'}。</p>
           )}
           {noteFor?.(a) && <p className="action-note small" role="note">{noteFor(a)}</p>}
         </div>

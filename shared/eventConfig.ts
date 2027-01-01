@@ -1,6 +1,7 @@
 import { availabilityIssues } from './availability.ts'
 import { isPlainEmail } from './mailSafety.ts'
 import { hasRoles, ROLE_FIELD_KEY, rolesOf } from './roles.ts'
+import { blockedInterviewerVars } from './workflow.ts'
 import { type EmailAction, OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
@@ -64,9 +65,12 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
     }
   }
   roleIssues(e).forEach((m) => add(m, { kind: 'roles' }))
-  const checkActions = (actions: EmailAction[], target: IssueTarget) => {
+  const checkActions = (actions: EmailAction[], target: IssueTarget, allowInterviewers = true) => {
     for (const a of actions) {
-      if (a.recipient === 'interviewers' && !hasRoles(e)) add('寄信對象選了「該角色的面試官」，但這場招募還沒有設定角色', target)
+      if (a.recipient === 'interviewers' && !allowInterviewers) add('報名送出時的信不能寄給「該角色的面試官」', target)
+      else if (a.recipient === 'interviewers' && !hasRoles(e)) add('寄信對象選了「該角色的面試官」，但這場招募還沒有設定角色', target)
+      const blocked = blockedInterviewerVars(a)
+      if (blocked.length > 0) add(`寄給面試官的信可能一次包含多位人選，不能用 ${blocked.map((v) => `{{${v}}}`).join('、')}（可以用 {{candidates}}）`, target)
       for (const v of removedVars(a)) add(`信件用了已移除的 {{${v}}}（時間調查連結改成報名表的「可面試時段」題），請從內容拿掉`, target)
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -83,7 +87,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
   if (e.applyEmails?.enabled) {
     const target: IssueTarget = { kind: 'applyEmails' }
     if (e.applyEmails.actions.length === 0) add('「報名送出時寄信」已開啟，但還沒有設定要寄的信', target)
-    checkActions(e.applyEmails.actions, target)
+    checkActions(e.applyEmails.actions, target, false)
   }
   return issues
 }

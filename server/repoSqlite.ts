@@ -187,9 +187,9 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       return tx(() => {
         if (findCandidate(next.id)?.stageId !== expectedStageId) return null
         saveCandidate(next)
-        const pending = emails.some((e) => e.group)
-          ? db.prepare('SELECT data FROM outbox WHERE event_id = ? ORDER BY created_at').all(next.eventId).map((r) => parse<OutboxEmail>(r)!)
-          : []
+        const keys = [...new Set(emails.flatMap((e) => (e.group ? [e.group.key] : [])))]
+        const byKey = db.prepare("SELECT data FROM outbox WHERE event_id = ? AND json_extract(data, '$.group.key') = ? ORDER BY created_at")
+        const pending = keys.flatMap((k) => byKey.all(next.eventId, k).map((r) => parse<OutboxEmail>(r)!))
         const { merged, fresh } = planQueue(pending, emails)
         return [...merged.map(saveEmail), ...fresh.map(insertEmail)]
       })

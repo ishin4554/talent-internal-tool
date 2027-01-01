@@ -18,6 +18,8 @@ export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Cand
     const known = new Set((await repo.listUsers()).map((u) => u.id))
     if (wanted.some((id) => !known.has(id))) throw new HttpError(400, '面試官裡有不存在的使用者，請重新整理後再選')
   }
+  // Going back to no roles would let scorers appointed for one role see every applicant.
+  if (roles.length === 0 && candidates.some((c) => c.roleId)) throw new HttpError(400, '已經有人依角色報名，不能把角色全部刪除')
   const kept = new Set(roles.map((r) => r.id))
   const orphan = candidates.find((c) => c.roleId && !kept.has(c.roleId))
   if (orphan) throw new HttpError(400, `仍有人報名要刪除的角色（${orphan.answers.appliedRole ?? orphan.roleId}），不能刪除`)

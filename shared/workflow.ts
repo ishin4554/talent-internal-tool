@@ -133,11 +133,13 @@ export function moveCandidate(
 
   const base = templateVars(event, cand, cand.stageId, toStageId, { interviewTime: ctx.interviewTime })
   const plain = transition.actions.filter((a) => a.recipient !== 'interviewers')
-  const grouped = transition.actions.filter((a) => a.recipient === 'interviewers')
-  const groupKey = `${transition.id}|${cand.roleId ?? ''}|${ctx.interviewTime}`
+  // One group per interviewer action, so two such emails on a transition never merge into each other.
+  const groupKey = (i: number) => `${transition.id}|${i}|${cand.roleId ?? ''}|${ctx.interviewTime}`
   const emails = [
     ...renderActions(plain, cand, () => base),
-    ...grouped.flatMap((action) => interviewerEmails(action, cand, base, groupKey, ctx.interviewerEmails)),
+    ...transition.actions.flatMap((action, i) =>
+      action.recipient === 'interviewers' ? interviewerEmails(action, cand, base, groupKey(i), ctx.interviewerEmails) : [],
+    ),
   ]
   const candidate: Candidate = {
     ...cand,
@@ -148,6 +150,20 @@ export function moveCandidate(
 }
 
 const SAFE = new Set<string>(APPLICANT_SAFE_VARS)
+
+/**
+ * Variables an interviewer email may use: it can cover several candidates, so per-candidate values ({{name}}, answers)
+ * would show only the first one's.
+ */
+export const INTERVIEWER_VARS = ['event', 'role', 'interviewTime', 'candidates', 'from', 'to'] as const
+const INTERVIEWER_SAFE = new Set<string>(INTERVIEWER_VARS)
+
+/** Variables an interviewer email uses that it cannot fill correctly, in order of first use. */
+export function blockedInterviewerVars(action: EmailAction): string[] {
+  if (action.recipient !== 'interviewers') return []
+  const used = [...`${action.subject}\n${action.body}`.matchAll(/\{\{\s*([\w.-]+)\s*\}\}/g)].map((m) => m[1])
+  return [...new Set(used)].filter((k) => !INTERVIEWER_SAFE.has(k))
+}
 
 /** Variables an email to the applicant uses that will render empty (e.g. form answers), in order of first use. */
 export function blockedApplicantVars(action: EmailAction): string[] {
@@ -178,6 +194,7 @@ export function mergeGroupedEmail(existing: OutboxEmail, incoming: OutgoingEmail
   const g = existing.group
   const add = incoming.group
   if (!g || !add || g.key !== add.key || existing.to !== incoming.to || existing.status !== 'pending') return null
+  if (g.template.subject !== add.template.subject || g.template.body !== add.template.body) return null
   if (existing.subject !== g.rendered.subject || existing.body !== g.rendered.body) return null
   if (add.candidateIds.every((id) => g.candidateIds.includes(id))) return existing
   const fresh = add.candidateIds.map((id, i) => ({ id, name: add.candidateNames[i] })).filter((c) => !g.candidateIds.includes(c.id))
