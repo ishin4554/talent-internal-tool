@@ -1,4 +1,5 @@
 import { answerFields, formatFieldAnswer } from '../../shared/answers.ts'
+import { findRole } from '../../shared/roles.ts'
 import { needsMyScore } from '../../shared/scoring.ts'
 import type { CandidateRow, EventWithRole } from '../api.ts'
 
@@ -34,6 +35,7 @@ export function CandidateCard({ candidate: c, event, draggable, onDragStart, onD
       onClick={onOpen}
     >
       <span className="card-name">{c.name}</span>
+      {findRole(event, c.roleId) && <span className="card-meta role-pill">{findRole(event, c.roleId)!.name}</span>}
       {highlights(c, event).map((h) => (
         <span key={h} className="card-meta">{h}</span>
       ))}

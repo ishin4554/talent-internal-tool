@@ -54,12 +54,12 @@ export function unavailableFor<P extends Person>(field: FormField, people: P[], 
 }
 
 /** "1/18（一）19:30–20:00"; empty when the slot is not part of the question. */
-export function formatSlot(field: FormField | undefined, slotId: string): string {
+export function formatSlot(field: Pick<FormField, 'availability'> | undefined, slotId: string): string {
   const slot = field?.availability ? generateSlots(field.availability).find((s) => s.id === slotId) : undefined
   return slot ? `${dayLabel(slot.date)}${slot.start}–${slot.end}` : ''
 }
 
-export const isSlotOf = (field: FormField | undefined, slotId: string) => formatSlot(field, slotId) !== ''
+export const isSlotOf = (field: Pick<FormField, 'availability'> | undefined, slotId: string) => formatSlot(field, slotId) !== ''
 
 /** GET /events/:id/interviews, one entry per role the user may see. */
 export interface RoleInterview {

@@ -37,10 +37,12 @@ export async function grantInterviewers(repo: Repo, event: RecruitEvent, before?
   const previous = before ? interviewerIds(before) : new Set<string>()
   const ids = [...interviewerIds(event)].filter((id) => !previous.has(id))
   if (ids.length === 0) return
-  const [perms, users] = await Promise.all([repo.listPermissions(), repo.listUsers()])
+  // Re-read revocations just before granting, to keep the window for a concurrent admin revoke as small as possible.
+  const [perms, users, fresh] = await Promise.all([repo.listPermissions(), repo.listUsers(), repo.findEvent(event.id)])
   const admins = new Set(users.filter((u) => u.isAdmin).map((u) => u.id))
   const member = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
-  await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
+  const revoked = new Set(fresh?.revokedInterviewerIds ?? [])
+  await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id) && !revoked.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
 }
 
 const withoutInterviewer = (e: RecruitEvent, userId: string): RecruitEvent =>

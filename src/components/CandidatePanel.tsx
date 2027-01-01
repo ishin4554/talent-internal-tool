@@ -6,6 +6,8 @@ import { api, type EventWithRole } from '../api.ts'
 import { useAsync } from '../useAsync.ts'
 import { MailItem } from './MailItem.tsx'
 import { MoveActions } from './MoveActions.tsx'
+import { findRole } from '../../shared/roles.ts'
+import { InterviewTimeCard } from './InterviewTimeCard.tsx'
 import { ScorePanel } from './ScorePanel.tsx'
 
 interface Props {
@@ -57,12 +59,16 @@ export function CandidatePanel({ candidateId, event, canOperate, onClose, onChan
               <h2>{data.candidate.name}</h2>
               <p className="muted">{data.candidate.email}</p>
               {data.candidate.duplicate && <p className="error small">這個 Email 先前已報名過，請確認是否為同一人或冒名。</p>}
-              <p>目前狀態：<strong>{stageName(data.candidate.stageId)}</strong></p>
+              <p>
+                目前狀態：<strong>{stageName(data.candidate.stageId)}</strong>
+                {findRole(event, data.candidate.roleId) && <span className="tag">{findRole(event, data.candidate.roleId)!.name}</span>}
+              </p>
             </header>
             {canOperate && (
               <MoveActions candidate={data.candidate} event={event} targets={data.allowedTargets} onMoved={refreshAll} />
             )}
             <ScorePanel detail={data} event={event} onSaved={refreshAll} />
+            <InterviewTimeCard event={event} candidate={data.candidate} />
             <section className="panel-sec">
               <h3>報名資料</h3>
               <dl className="answers">
