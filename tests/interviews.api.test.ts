@@ -129,7 +129,7 @@ describe('roles in event config', () => {
     const { eventId, opCk } = await setup()
     const staff = await call(`/api/events/${eventId}/staff`, { cookie: opCk })
     expect(staff.data.map((u: any) => u.email)).toContain('out@m.org')
-    expect(Object.keys(staff.data[0]).sort()).toEqual(['email', 'id', 'name'])
+    expect(Object.keys(staff.data[0]).sort()).toEqual(['email', 'id', 'name', 'role'])
   })
 
   it('cannot delete a role someone applied for', async () => {
@@ -267,5 +267,33 @@ describe('duplicate', () => {
     const bare = (await call(`/api/events/${eventId}/duplicate`, { method: 'POST', cookie: adminCk, body: { copyMembers: false } })).data
     expect(bare.roles.map((r: any) => [r.name, r.interviewerIds])).toEqual([['PM 引水人', []], ['工程引水人', []]])
     expect(bare.formFields.some((f: FormField) => f.key === ROLE_FIELD_KEY)).toBe(true)
+  })
+})
+
+describe('revoked interviewers', () => {
+  it('revoking access removes the interviewer; a later save does not grant it back and they get no mail', async () => {
+    const { eventId, adminCk, opCk, ids, apply } = await setup()
+    await call(`/api/admin/users/${ids.engId}/permissions`, { method: 'PUT', body: { eventId, role: null }, cookie: adminCk })
+    const ev = (await call(`/api/events/${eventId}`, { cookie: opCk })).data
+    expect(ev.roles[1].interviewerIds).toEqual([])
+    const { id: _i, createdAt: _c2, role: _r, candidateCount: _n, ...input } = ev
+    await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body: { ...input, headcount: 9 } })
+    const users = (await call('/api/admin/users', { cookie: adminCk })).data
+    expect(users.find((u: any) => u.id === ids.engId).permissions).toEqual([])
+    await apply('e1', '工程引水人', ['2027-01-19T20:00'])
+    const cand = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data[0]
+    await call(`/api/candidates/${cand.id}/move`, { method: 'POST', cookie: opCk, body: { toStageId: 's-interview' } })
+    const outbox = (await call(`/api/events/${eventId}/outbox`, { cookie: opCk })).data
+    expect(outbox.map((m: any) => m.to)).toEqual(['e1@x.com'])
+  })
+
+  it('does not mail an interviewer who lost access by other means', async () => {
+    const { eventId, opCk, ids, apply } = await setup()
+    await repo.setPermission(ids.pmId, eventId, null)
+    await apply('p1', 'PM 引水人', ['2027-01-18T19:00'])
+    const cand = (await call(`/api/events/${eventId}/candidates`, { cookie: opCk })).data[0]
+    await call(`/api/candidates/${cand.id}/move`, { method: 'POST', cookie: opCk, body: { toStageId: 's-interview' } })
+    const outbox = (await call(`/api/events/${eventId}/outbox`, { cookie: opCk })).data
+    expect(outbox.map((m: any) => m.to)).toEqual(['p1@x.com'])
   })
 })

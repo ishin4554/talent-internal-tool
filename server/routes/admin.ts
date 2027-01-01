@@ -1,6 +1,7 @@
 import { requireAdmin } from '../access.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { EmailTakenError } from '../repo.ts'
+import { removeInterviewer } from '../roleConfig.ts'
 import { permissionSchema, userCreateSchema, userPatchSchema } from '../schemas.ts'
 
 export const adminRoutes = router()
@@ -31,6 +32,7 @@ export const adminRoutes = router()
   .delete('/users/:id', async (c) => {
     if (c.req.param('id') === c.get('user').id) return fail(c, 400, '不能刪除自己')
     await c.get('repo').deleteUser(c.req.param('id'))
+    await removeInterviewer(c.get('repo'), c.req.param('id'))
     return ok(c, null)
   })
   .put('/users/:id/permissions', async (c) => {
@@ -39,5 +41,7 @@ export const adminRoutes = router()
     if (!(await repo.findUser(c.req.param('id')))) return fail(c, 404, '找不到使用者')
     if (!(await repo.findEvent(eventId))) return fail(c, 404, '找不到招募事件')
     await repo.setPermission(c.req.param('id'), eventId, role)
+    // Revoking access also ends interviewing there, so the next settings save cannot grant it back.
+    if (role === null) await removeInterviewer(repo, c.req.param('id'), eventId)
     return ok(c, await repo.permissionsForUser(c.req.param('id')))
   })

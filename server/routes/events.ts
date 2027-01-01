@@ -51,7 +51,7 @@ export const eventRoutes = router()
     }
     const saved = await repo.saveEvent({ ...input, id: current.id, createdAt: current.createdAt })
     // Operators may appoint interviewers; that grants at most scorer, never more (MIN-95).
-    await grantInterviewers(repo, saved)
+    await grantInterviewers(repo, saved, current)
     return ok(c, saved)
   })
   .post('/:id/duplicate', async (c) => {
@@ -63,8 +63,11 @@ export const eventRoutes = router()
   })
   .get('/:id/staff', async (c) => {
     // Who an operator can appoint as interviewer: every user, with only what is needed to pick them.
-    await eventFor(c, c.req.param('id'), 'operate')
-    return ok(c, (await c.get('repo').listUsers()).map(({ id, name, email }) => ({ id, name, email })))
+    const event = await eventFor(c, c.req.param('id'), 'operate')
+    const repo = c.get('repo')
+    const [users, perms] = await Promise.all([repo.listUsers(), repo.listPermissions()])
+    // role = their current permission here, so the settings page can say who will be granted scorer on save.
+    return ok(c, users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: roleFor(u, event.id, perms) })))
   })
   .get('/:id/candidates', async (c) => {
     const { event, role } = await eventAccess(c, c.req.param('id'), 'view')

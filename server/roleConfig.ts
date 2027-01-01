@@ -22,15 +22,28 @@ export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Cand
   return input
 }
 
+const interviewerIds = (e: Pick<RecruitEvent, 'roles'>) => new Set(rolesOf(e).flatMap((r) => r.interviewerIds))
+
 /**
- * An interviewer with no permission on the event gets scorer: enough to see and score their role's applicants, not to
- * change settings. Existing permissions (operator or scorer) and admins are left as they are.
+ * A newly appointed interviewer with no permission on the event gets scorer: enough to see and score their role's
+ * applicants, not to change settings. Existing permissions (operator or scorer) and admins are left as they are.
+ * Only interviewers not in `before` count as new, so a save never restores access an admin revoked.
  */
-export async function grantInterviewers(repo: Repo, event: RecruitEvent): Promise<void> {
-  const ids = [...new Set(rolesOf(event).flatMap((r) => r.interviewerIds))]
+export async function grantInterviewers(repo: Repo, event: RecruitEvent, before?: Pick<RecruitEvent, 'roles'>): Promise<void> {
+  const previous = before ? interviewerIds(before) : new Set<string>()
+  const ids = [...interviewerIds(event)].filter((id) => !previous.has(id))
   if (ids.length === 0) return
   const [perms, users] = await Promise.all([repo.listPermissions(), repo.listUsers()])
   const admins = new Set(users.filter((u) => u.isAdmin).map((u) => u.id))
   const member = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
   await Promise.all(ids.filter((id) => !member.has(id) && !admins.has(id)).map((id) => repo.setPermission(id, event.id, 'scorer')))
+}
+
+/** Take a user off the interviewer lists, of one event or (eventId omitted) all events: their access was revoked. */
+export async function removeInterviewer(repo: Repo, userId: string, eventId?: string): Promise<void> {
+  const events = eventId ? [await repo.findEvent(eventId)].filter((e) => e !== null) : await repo.listEvents()
+  const affected = events.filter((e) => interviewerIds(e).has(userId))
+  await Promise.all(
+    affected.map((e) => repo.saveEvent({ ...e, roles: rolesOf(e).map((r) => ({ ...r, interviewerIds: r.interviewerIds.filter((id) => id !== userId) })) })),
+  )
 }

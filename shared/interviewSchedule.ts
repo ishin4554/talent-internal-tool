@@ -60,3 +60,23 @@ export function formatSlot(field: FormField | undefined, slotId: string): string
 }
 
 export const isSlotOf = (field: FormField | undefined, slotId: string) => formatSlot(field, slotId) !== ''
+
+/** GET /events/:id/interviews, one entry per role the user may see. */
+export interface RoleInterview {
+  role: { id: string; name: string }
+  interviewers: { id: string; name: string; filled: boolean }[]
+  candidates: { id: string; name: string; stageId: string }[]
+  /** Slots that matter for this role: someone can make it, or it is the chosen / an individual time. */
+  tally: SlotTally[]
+  /** The current user's slots when they interview this role; null otherwise. */
+  mySlots: string[] | null
+  suggestion: string | null
+  schedule: { time: string | null; individual: Record<string, string> }
+  /** Applicants who did not pick the confirmed time, with their own picks and individual time. */
+  unavailable: { id: string; name: string; slots: string[]; individual: string | null }[]
+}
+
+export interface InterviewOverview {
+  field: Pick<FormField, 'key' | 'label' | 'availability'> | null
+  roles: RoleInterview[]
+}

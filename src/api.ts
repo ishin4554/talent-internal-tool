@@ -1,4 +1,5 @@
 import type { AvailabilitySummary } from '../shared/availability.ts'
+import type { InterviewOverview } from '../shared/interviewSchedule.ts'
 import type { AvailabilityConfig, Candidate, EventRole, OutboxEmail, RecruitEvent, Score, StageChange, User } from '../shared/types.ts'
 import type { ScoreSummary } from '../shared/scoring.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
@@ -32,6 +33,8 @@ export type CandidateDetail = {
 /** Stats for one time question (可面試時段) on the application form. */
 export type QuestionAvailability = { key: string; label: string; survey: AvailabilityConfig; summary: AvailabilitySummary }
 export type AdminUser = User & { permissions: { eventId: string; role: EventRole }[] }
+export type StaffUser = Pick<User, 'id' | 'name' | 'email'> & { role: EventRole | null }
+export type { InterviewOverview, RoleInterview } from '../shared/interviewSchedule.ts'
 export type PublicEvent = Pick<RecruitEvent, 'id' | 'title' | 'targetRole' | 'jd' | 'headcount' | 'formFields'>
 
 export const api = {
@@ -67,6 +70,14 @@ export const api = {
   setPermission: (userId: string, eventId: string, role: EventRole | null) =>
     request(`/admin/users/${userId}/permissions`, { method: 'PUT', body: { eventId, role } }),
 
+  staff: (eventId: string) => request<StaffUser[]>(`/events/${eventId}/staff`),
+  interviews: (eventId: string) => request<InterviewOverview>(`/events/${eventId}/interviews`),
+  saveMySlots: (eventId: string, roleId: string, slots: string[]) =>
+    request(`/events/${eventId}/roles/${roleId}/my-slots`, { method: 'PUT', body: { slots } }),
+  confirmTime: (eventId: string, roleId: string, time: string | null) =>
+    request(`/events/${eventId}/roles/${roleId}/schedule`, { method: 'PUT', body: { time } }),
+  setIndividualTime: (eventId: string, roleId: string, candidateId: string, time: string | null) =>
+    request(`/events/${eventId}/roles/${roleId}/individual/${candidateId}`, { method: 'PUT', body: { time } }),
   availability: (eventId: string) => request<QuestionAvailability[]>(`/events/${eventId}/availability`),
 
   publicEvent: (id: string) => request<PublicEvent>(`/public/events/${id}`),

@@ -1,28 +1,9 @@
 import { currentSlots } from '../shared/availability.ts'
-import { effectiveTime, formatSlot, roleCandidates, roleTally, type SlotTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
+import { effectiveTime, formatSlot, type InterviewOverview, roleCandidates, type RoleInterview, roleTally, suggestTime, unavailableFor } from '../shared/interviewSchedule.ts'
 import { findRole, interviewerRoles, rolesOf, scheduleField } from '../shared/roles.ts'
 import type { Candidate, EventRole, FormField, InterviewerSlots, RecruitEvent, RoleSchedule, User } from '../shared/types.ts'
 import type { MoveContext } from '../shared/workflow.ts'
 import type { Repo } from './repo.ts'
-
-export interface RoleInterview {
-  role: { id: string; name: string }
-  interviewers: { id: string; name: string; filled: boolean }[]
-  candidates: { id: string; name: string; stageId: string }[]
-  /** Slots that matter for this role: someone can make it, or it is the chosen / an individual time. */
-  tally: SlotTally[]
-  /** The current user's slots when they interview this role; null otherwise. */
-  mySlots: string[] | null
-  suggestion: string | null
-  schedule: { time: string | null; individual: Record<string, string> }
-  /** Applicants who did not pick the confirmed time, with their own picks and individual time. */
-  unavailable: { id: string; name: string; slots: string[]; individual: string | null }[]
-}
-
-export interface InterviewOverview {
-  field: Pick<FormField, 'key' | 'label' | 'availability'> | null
-  roles: RoleInterview[]
-}
 
 interface Sources {
   candidates: Candidate[]
@@ -76,9 +57,11 @@ const pick = ({ key, label, availability }: FormField) => ({ key, label, availab
 export async function moveContext(repo: Repo, event: RecruitEvent, cand: Candidate): Promise<MoveContext> {
   const role = findRole(event, cand.roleId)
   if (!role) return { interviewTime: '', interviewerEmails: [] }
-  const [schedules, users] = await Promise.all([repo.schedulesForEvent(event.id), repo.listUsers()])
+  const [schedules, users, perms] = await Promise.all([repo.schedulesForEvent(event.id), repo.listUsers(), repo.listPermissions()])
   const time = effectiveTime(schedules.find((s) => s.roleId === role.id), cand.id)
-  const emails = new Map(users.map((u) => [u.id, u.email]))
+  // Only interviewers who can still open the event get its applicants' details by mail.
+  const members = new Set(perms.filter((p) => p.eventId === event.id).map((p) => p.userId))
+  const emails = new Map(users.filter((u) => u.isAdmin || members.has(u.id)).map((u) => [u.id, u.email]))
   return {
     interviewTime: time ? formatSlot(scheduleField(event), time) : '',
     interviewerEmails: role.interviewerIds.flatMap((id) => (emails.has(id) ? [emails.get(id)!] : [])),
