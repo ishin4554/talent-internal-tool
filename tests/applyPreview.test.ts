@@ -14,7 +14,7 @@ describe('previewApplyEmails', () => {
       },
     })
     expect(previewApplyEmails(event)).toEqual([
-      { to: '報名者本人', subject: '第九屆引水人招募｜王小明', body: '「職能」 / 已報名' },
+      { to: '報名者本人', subject: '第九屆引水人招募｜王小明', body: ' / 已報名' }, // form answers stay empty in the applicant's email,
       { to: 'hr@m.org, b@m.org', subject: '新報名', body: 'applicant@example.com' },
     ])
   })

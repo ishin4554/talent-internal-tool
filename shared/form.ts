@@ -1,10 +1,9 @@
+import { isPlainEmail, normalizeEmail } from './mailSafety.ts'
 import { type Answers, type FieldType, type FormField, OPTION_TYPES } from './types.ts'
 
 export type SubmissionResult =
   | { ok: true; answers: Answers }
   | { ok: false; errors: Record<string, string> }
-
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function isUrl(v: string): boolean {
   try {
@@ -39,8 +38,11 @@ function checkField(field: FormField, raw: unknown): FieldCheck {
   const text = raw === undefined || raw === null ? '' : String(raw).trim()
   if (text === '') return field.required ? { error: '必填' } : {}
   switch (field.type) {
-    case 'email':
-      return EMAIL.test(text) ? { value: text.toLowerCase() } : { error: 'Email 格式不正確' }
+    case 'email': {
+      // The applicant's address becomes a recipient of mail we send automatically: only one plain address is accepted.
+      const email = normalizeEmail(text)
+      return isPlainEmail(email) ? { value: email } : { error: 'Email 格式不正確' }
+    }
     case 'url':
       return isUrl(text) ? { value: text } : { error: '網址需以 http(s):// 開頭' }
     case 'number':

@@ -5,7 +5,7 @@ import type { Repo } from '../server/repo.ts'
 import { validateSubmission } from '../shared/form.ts'
 import { isPlainEmail, sanitizeApplicantName } from '../shared/mailSafety.ts'
 import type { ApplyEmails } from '../shared/types.ts'
-import { applyEmailsFor } from '../shared/workflow.ts'
+import { applyEmailsFor, blockedApplicantVars } from '../shared/workflow.ts'
 import { previewApplyEmails } from '../src/pages/settings/workflow/applyPreview.ts'
 import { makeCandidate, makeEvent } from './fixtures.ts'
 import { startSmtpSink } from './smtpSink.ts'
@@ -137,5 +137,13 @@ describe('SMTP recipients are passed as plain addresses', () => {
 
   it.each(['"x" <a@b.org>', 'a@b.org;c@d.org', 'x <a@b.org>, c@d.org'])('refuses %s instead of letting nodemailer parse it', async (to) => {
     await expect(send(to)).rejects.toThrow('收件人格式不正確')
+  })
+})
+
+describe('blockedApplicantVars', () => {
+  it('lists variables an applicant email uses that will render empty', () => {
+    const mine = { type: 'email' as const, recipient: 'candidate' as const, subject: '{{event}}｜{{ track }}', body: '{{name}} {{portfolio}} {{track}} {{to}}' }
+    expect(blockedApplicantVars(mine)).toEqual(['track', 'portfolio'])
+    expect(blockedApplicantVars({ ...mine, recipient: 'custom', customTo: 'hr@m.org' })).toEqual([])
   })
 })

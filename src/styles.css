@@ -402,6 +402,10 @@ details.scorecard-past[open] > summary { margin-bottom: 8px; }
 .apply-mail-body { display: grid; gap: 20px; }
 .apply-mail-edit { display: grid; gap: 10px; justify-items: start; }
 .apply-mail-edit > .muted { margin: 0; }
+/* MIN-90: which variables the applicant email may carry */
+.apply-mail-vars { display: grid; gap: 4px; max-width: 640px; }
+.apply-mail-vars p { margin: 0; }
+.action-note { margin: 0; color: var(--signal); }
 .apply-mail-preview h4 { margin: 0 0 4px; font-size: 0.9rem; }
 .apply-mail-preview > .muted { margin: 0 0 8px; }
 .mail-preview { border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; margin-bottom: 10px; background: var(--paper); }

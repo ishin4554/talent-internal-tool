@@ -1,6 +1,7 @@
 import { appendFileSync } from 'node:fs'
 import nodemailer from 'nodemailer'
 import type SMTPTransport from 'nodemailer/lib/smtp-transport/index.js'
+import { isPlainEmail, normalizeEmail } from '../shared/mailSafety.ts'
 
 export interface MailMessage {
   to: string
@@ -79,12 +80,23 @@ export function smtpTransportOptions(smtpUrl: string, { requireTLS = true }: Smt
   }
 }
 
+/**
+ * Stored recipients (one address, or an operator-edited `a@x, b@y` list) → structured addresses. nodemailer parses a
+ * string `to` itself, so `"x" <a@b.c>` or `a@b.c;d` would turn into other or extra recipients; anything that is not a
+ * list of plain addresses is refused instead.
+ */
+export function toRecipients(to: string): { name: string; address: string }[] {
+  const list = to.split(',').map(normalizeEmail).filter(Boolean)
+  if (list.length === 0 || !list.every(isPlainEmail)) throw new Error('收件人格式不正確')
+  return list.map((address) => ({ name: '', address }))
+}
+
 export function createSmtpMailer(smtpUrl: string, from: string, options: SmtpOptions = {}): Mailer {
   const transport = nodemailer.createTransport(smtpTransportOptions(smtpUrl, options))
   return {
     delivers: true,
     async send(msg) {
-      await transport.sendMail({ from, to: msg.to, subject: msg.subject, text: msg.text })
+      await transport.sendMail({ from, to: toRecipients(msg.to), subject: msg.subject, text: msg.text })
     },
   }
 }

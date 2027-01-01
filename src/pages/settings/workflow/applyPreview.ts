@@ -1,6 +1,6 @@
 import type { EventInput } from '../../../../shared/eventConfig.ts'
 import type { Answers, Candidate, RecruitEvent } from '../../../../shared/types.ts'
-import { applyEmailsFor } from '../../../../shared/workflow.ts'
+import { renderApplyAction } from '../../../../shared/workflow.ts'
 
 export interface PreviewEmail {
   to: string
@@ -23,13 +23,15 @@ function sampleCandidate(event: EventInput): Candidate {
   }
 }
 
-/** What each configured apply email would look like for a sample applicant (shown whether or not it is switched on). */
+/**
+ * What each configured apply email would look like for a sample applicant (shown whether or not it is switched on).
+ * Uses the same variables as the real send, so form answers show up empty in the email to the applicant.
+ */
 export function previewApplyEmails(event: EventInput): PreviewEmail[] {
   const base: RecruitEvent = { ...event, id: 'preview', createdAt: '' }
   const cand = sampleCandidate(event)
-  return (event.applyEmails?.actions ?? []).map((action) => {
-    // Render once as if sent to the applicant; the preview shows the recipient as a label instead.
-    const [mail] = applyEmailsFor({ ...base, applyEmails: { enabled: true, actions: [{ ...action, recipient: 'candidate' }] } }, cand)
-    return { to: action.recipient === 'candidate' ? '報名者本人' : (action.customTo ?? '').trim(), subject: mail.subject, body: mail.body }
-  })
+  return (event.applyEmails?.actions ?? []).map((action) => ({
+    to: action.recipient === 'candidate' ? '報名者本人' : (action.customTo ?? '').trim(),
+    ...renderApplyAction(base, cand, action),
+  }))
 }

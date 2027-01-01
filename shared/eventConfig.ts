@@ -1,9 +1,9 @@
 import { availabilityIssues } from './availability.ts'
+import { isPlainEmail } from './mailSafety.ts'
 import { type EmailAction, OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
 
-const EMAIL = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/
 
 function duplicates(ids: string[]): string[] {
   return ids.filter((id, i) => ids.indexOf(id) !== i)
@@ -61,7 +61,7 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       if (to.length === 0) add('寄信動作缺少收件人', target)
-      else if (!to.every((addr) => EMAIL.test(addr))) add('寄信動作的收件人 Email 格式不正確', target)
+      else if (!to.every((addr) => isPlainEmail(addr))) add('寄信動作的收件人 Email 格式不正確', target)
     }
   }
   for (const t of e.transitions) {

@@ -1,5 +1,7 @@
 import type { EventInput } from '../../../../shared/eventConfig.ts'
 import type { ApplyEmails, EmailAction } from '../../../../shared/types.ts'
+import { APPLICANT_NAME_MAX } from '../../../../shared/mailSafety.ts'
+import { blockedApplicantVars } from '../../../../shared/workflow.ts'
 import type { Patch } from '../EventSettings.tsx'
 import { previewApplyEmails } from './applyPreview.ts'
 import { EmailActionsEditor } from './EmailActionsEditor.tsx'
@@ -18,6 +20,14 @@ const CONFIRM_TEMPLATE: EmailAction = {
 }
 const NEW_ACTION: EmailAction = { type: 'email', recipient: 'custom', customTo: '', subject: '{{event}}｜新報名：{{name}}', body: '{{name}}（{{email}}）剛送出報名。' }
 const OFF: ApplyEmails = { enabled: false, actions: [] }
+
+const v = (k: string) => `{{${k}}}`
+
+/** Shown under an email to the applicant that uses variables it cannot carry. */
+function blockedNote(a: EmailAction): string | null {
+  const blocked = blockedApplicantVars(a)
+  return blocked.length === 0 ? null : `寄給報名者本人的信不會帶入 ${blocked.map(v).join('、')}，寄出時會是空白。`
+}
 
 /** Emails sent automatically right after someone submits the public application form. */
 export function ApplyEmailSettings({ draft, patch, hasError = false }: Props) {
@@ -43,19 +53,25 @@ export function ApplyEmailSettings({ draft, patch, hasError = false }: Props) {
       {current.enabled && (
         <div className="apply-mail-body">
           <div className="apply-mail-edit">
-            <p className="muted small">
-              可用 {'{{name}}'}、{'{{email}}'}、{'{{event}}'}、{'{{role}}'}、{'{{to}}'}（第一個狀態），或報名表欄位 key（例如 {'{{track}}'}）。
-            </p>
+            <div className="muted small apply-mail-vars">
+              <p>
+                <strong>寄給報名者本人</strong>：只能用 {v('name')}、{v('email')}、{v('event')}、{v('role')}、{v('to')}（第一個狀態）。{v('name')} 最多 {APPLICANT_NAME_MAX} 字、網址會被拿掉；報名表其他欄位不會帶入。因為任何人都能填別人的 Email 報名，這封信不放報名者自己打的內容。
+              </p>
+              <p>
+                <strong>寄給指定 Email</strong>：以上都能用，另外可用報名表欄位 key（例如 {v('track')}），照報名者填的內容帶入。
+              </p>
+            </div>
             <EmailActionsEditor
               actions={current.actions}
               onChange={(actions) => set({ ...current, actions })}
               newAction={NEW_ACTION}
               candidateLabel="報名者本人"
+              noteFor={blockedNote}
             />
           </div>
           <div className="apply-mail-preview" aria-label="信件預覽">
             <h4>信件預覽</h4>
-            <p className="muted small">用範例報名者「王小明」顯示，其他欄位以「題目」代替。</p>
+            <p className="muted small">用範例報名者「王小明」顯示；寄給指定 Email 的信，其他欄位以「題目」代替。</p>
             {previews.length === 0 && <p className="muted small">還沒有要寄的信。</p>}
             {previews.map((m, i) => (
               <article key={i} className="mail-preview">
