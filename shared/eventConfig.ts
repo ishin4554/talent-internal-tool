@@ -1,4 +1,4 @@
-import { OPTION_TYPES, type RecruitEvent } from './types.ts'
+import { type EmailAction, OPTION_TYPES, type RecruitEvent } from './types.ts'
 
 export type EventInput = Omit<RecruitEvent, 'id' | 'createdAt'>
 
@@ -14,6 +14,7 @@ export type IssueTarget =
   | { kind: 'stage'; id: string }
   | { kind: 'formField'; index: number }
   | { kind: 'transition'; id: string }
+  | { kind: 'applyEmails' }
 
 export interface ConfigIssue {
   message: string
@@ -53,16 +54,24 @@ export function eventConfigIssues(e: EventInput): ConfigIssue[] {
       if (!c.label.trim() || !Number.isInteger(c.max) || c.max < 1) add(`「${s.name}」打分項目設定不正確`, { kind: 'stage', id: s.id })
     }
   }
-  for (const t of e.transitions) {
-    const target: IssueTarget = { kind: 'transition', id: t.id }
-    if (!stageIds.has(t.from) || !stageIds.has(t.to)) add('狀態切換指向不存在的狀態', target)
-    else if (t.from === t.to) add('狀態切換的起訖不可相同', target)
-    for (const a of t.actions) {
+  const checkActions = (actions: EmailAction[], target: IssueTarget) => {
+    for (const a of actions) {
       if (a.recipient !== 'custom') continue
       const to = (a.customTo ?? '').split(',').map((s) => s.trim()).filter(Boolean)
       if (to.length === 0) add('寄信動作缺少收件人', target)
       else if (!to.every((addr) => EMAIL.test(addr))) add('寄信動作的收件人 Email 格式不正確', target)
     }
+  }
+  for (const t of e.transitions) {
+    const target: IssueTarget = { kind: 'transition', id: t.id }
+    if (!stageIds.has(t.from) || !stageIds.has(t.to)) add('狀態切換指向不存在的狀態', target)
+    else if (t.from === t.to) add('狀態切換的起訖不可相同', target)
+    checkActions(t.actions, target)
+  }
+  if (e.applyEmails?.enabled) {
+    const target: IssueTarget = { kind: 'applyEmails' }
+    if (e.applyEmails.actions.length === 0) add('「報名送出時寄信」已開啟，但還沒有設定要寄的信', target)
+    checkActions(e.applyEmails.actions, target)
   }
   return issues
 }

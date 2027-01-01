@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { validateSubmission } from '../../shared/form.ts'
 import type { Candidate } from '../../shared/types.ts'
+import { applyEmailsFor } from '../../shared/workflow.ts'
+import { sendApplyEmails } from '../applyMail.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { applySchema } from '../schemas.ts'
 
@@ -37,5 +39,8 @@ export const publicRoutes = router()
       ...(duplicate ? { duplicate: true } : {}),
     }
     await repo.insertCandidate(candidate)
+    // Sent after responding: a slow or failing mail service never fails or delays the application.
+    const emails = duplicate ? [] : applyEmailsFor(event, candidate)
+    if (emails.length > 0) c.get('background')(sendApplyEmails(repo, c.get('mailer'), candidate, emails))
     return ok(c, null, 201)
   })

@@ -42,6 +42,7 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
   const outbox = col('outbox')
   const meta = col('meta')
   const loginThrottle = col('loginThrottle')
+  const applyMail = col('applyMail')
   const ref = (c: CollectionReference, id: string) => (isValidDocId(id) ? c.doc(id) : null)
 
   async function deleteAll(query: Query, limit?: number) {
@@ -246,6 +247,15 @@ export function createFirestoreRepo(fs: Firestore, { now = isoNow, prefix = '' }
         for (const m of queued) t.create(outbox.doc(m.id), mailDoc(m))
         return queued
       }),
+    async claimApplyMail(eventId, email) {
+      try {
+        await applyMail.doc(compositeId(eventId, email.toLowerCase())).create({ eventId, at: now() })
+        return true
+      } catch (err) {
+        if (grpcCode(err) === ALREADY_EXISTS) return false
+        throw err
+      }
+    },
 
     // scores
     scoresForCandidate: async (candidateId) =>

@@ -71,6 +71,12 @@ export interface Transition {
   actions: EmailAction[]
 }
 
+/** Emails sent as soon as an application is submitted (no operator review). Off unless enabled. */
+export interface ApplyEmails {
+  enabled: boolean
+  actions: EmailAction[]
+}
+
 export type EventStatus = 'draft' | 'open' | 'closed'
 
 export interface RecruitEvent {
@@ -83,6 +89,8 @@ export interface RecruitEvent {
   formFields: FormField[]
   stages: Stage[]
   transitions: Transition[]
+  /** Missing on events created before MIN-65 = off. */
+  applyEmails?: ApplyEmails
   createdAt: string
 }
 

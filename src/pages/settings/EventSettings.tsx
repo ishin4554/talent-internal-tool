@@ -101,7 +101,7 @@ export function EventSettings({ event, candidates, onSaved }: Props) {
         </div>
       )}
       <BasicInfo draft={draft} patch={patch} errors={marks.fields} />
-      <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} />
+      <WorkflowEditor draft={draft} patch={patch} counts={counts} errorStages={marks.stages} errorTransitions={marks.transitions} applyEmailsError={marks.applyEmails} />
       <FormBuilder draft={draft} patch={patch} errorRows={marks.formFields} lockedKeys={frozenKeys} />
       <div className="save-bar">
         {messages.length > 0 && (
