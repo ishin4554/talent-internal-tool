@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { answerFields, formatAnswer } from '../../shared/answers.ts'
+import { answerFields, formatFieldAnswer } from '../../shared/answers.ts'
 import { filterCandidates } from '../../shared/filter.ts'
 import { needsMyScore } from '../../shared/scoring.ts'
 import { OPTION_TYPES } from '../../shared/types.ts'
@@ -68,7 +68,7 @@ export function CandidateList({ event, candidates, onlyMine, onOnlyMineChange, o
                 <td><strong>{c.name}</strong></td>
                 <td>{c.email}</td>
                 <td>{stageName(c.stageId)}</td>
-                {columns.map((f) => <td key={f.key}>{formatAnswer(c.answers[f.key])}</td>)}
+                {columns.map((f) => <td key={f.key}>{formatFieldAnswer(f, c.answers[f.key])}</td>)}
                 <td className="num">{c.summary?.percent ?? '—'}</td>
                 <td className="num">{new Date(c.createdAt).toLocaleDateString('zh-TW')}</td>
               </tr>

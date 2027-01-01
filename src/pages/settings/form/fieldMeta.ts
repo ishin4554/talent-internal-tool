@@ -11,6 +11,7 @@ export const TYPE_META: ReadonlyArray<{ type: FieldType; icon: string; label: st
   { type: 'email', icon: '@', label: 'Email' },
   { type: 'url', icon: '🔗', label: '網址' },
   { type: 'number', icon: '#', label: '數字' },
+  { type: 'availability', icon: '▦', label: '可面試時段' },
   { type: 'section', icon: '§', label: '區段標題' },
 ]
 

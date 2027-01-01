@@ -69,13 +69,12 @@ export const eventRoutes = router()
     // Interview scheduling is operator work; scorers see a candidate's answer in the detail panel.
     const event = await eventFor(c, c.req.param('id'), 'operate')
     const repo = c.get('repo')
-    const [candidates, invites] = await Promise.all([repo.listCandidates(event.id), repo.invitesForEvent(event.id)])
-    const people = [...candidates].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const people = [...(await repo.listCandidates(event.id))].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     return ok(
       c,
-      event.stages
-        .filter((s) => s.availability)
-        .map((s) => ({ stageId: s.id, name: s.name, survey: s.availability, summary: summarizeAvailability(s, people, invites, repo.now()) })),
+      event.formFields
+        .filter((f) => f.type === 'availability' && f.availability)
+        .map((f) => ({ key: f.key, label: f.label, survey: f.availability, summary: summarizeAvailability(f, people) })),
     )
   })
   .get('/:id/outbox', async (c) => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { AvailabilityInvite } from '../shared/availability.ts'
+import { normalizeEvent } from '../shared/normalize.ts'
 import type { EventInput } from '../shared/eventConfig.ts'
 import { type Candidate, type EventPermission, type EventRole, type OutboxEmail, type OutboxStatus, type RecruitEvent, REVIEWABLE, type Score, type User } from '../shared/types.ts'
 import type { Db } from './db.ts'
@@ -46,8 +46,6 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
     db.prepare('UPDATE outbox SET data = ? WHERE id = ?').run(JSON.stringify(mail), mail.id)
     return mail
   }
-  const findInviteByToken = (token: string) =>
-    parse<AvailabilityInvite>(db.prepare('SELECT data FROM availability WHERE token = ?').get(token))
   const updateEmailIf = (id: string, allowed: readonly OutboxStatus[], patch: EmailPatch) =>
     tx(() => {
       const mail = findEmail(id)
@@ -159,8 +157,11 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
     },
 
     // events
-    listEvents: async () => db.prepare('SELECT data FROM events ORDER BY created_at DESC').all().map((r) => parse<RecruitEvent>(r)!),
-    findEvent: async (id) => parse<RecruitEvent>(db.prepare('SELECT data FROM events WHERE id = ?').get(id)),
+    listEvents: async () => db.prepare('SELECT data FROM events ORDER BY created_at DESC').all().map((r) => normalizeEvent(parse<RecruitEvent>(r)!)),
+    findEvent: async (id) => {
+      const event = parse<RecruitEvent>(db.prepare('SELECT data FROM events WHERE id = ?').get(id))
+      return event && normalizeEvent(event)
+    },
     async createEvent(input: EventInput) {
       const event: RecruitEvent = { ...input, id: randomUUID(), createdAt: now() }
       db.prepare('INSERT INTO events (id, data, created_at) VALUES (?, ?, ?)').run(event.id, JSON.stringify(event), event.createdAt)
@@ -230,27 +231,5 @@ export function createSqliteRepo(db: Db, { now = isoNow }: RepoOptions = {}): Re
       db.prepare('SELECT data FROM outbox WHERE event_id = ? ORDER BY created_at DESC').all(eventId).map((r) => parse<OutboxEmail>(r)!),
     outboxForCandidate: async (candidateId) =>
       db.prepare('SELECT data FROM outbox WHERE candidate_id = ? ORDER BY created_at DESC').all(candidateId).map((r) => parse<OutboxEmail>(r)!),
-
-    // time survey links
-    async saveInvite(inv) {
-      db.prepare(
-        `INSERT INTO availability (candidate_id, stage_id, event_id, token, data) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(candidate_id, stage_id) DO UPDATE SET event_id = excluded.event_id, token = excluded.token, data = excluded.data`,
-      ).run(inv.candidateId, inv.stageId, inv.eventId, inv.token, JSON.stringify(inv))
-      return inv
-    },
-    findInviteByToken: async (token) => findInviteByToken(token),
-    updateInviteSlots: async (token, slots, submittedAt) =>
-      tx(() => {
-        const cur = findInviteByToken(token)
-        if (!cur) return null
-        const next: AvailabilityInvite = { ...cur, slots, submittedAt }
-        db.prepare('UPDATE availability SET data = ? WHERE token = ?').run(JSON.stringify(next), token)
-        return next
-      }),
-    invitesForEvent: async (eventId) =>
-      db.prepare('SELECT data FROM availability WHERE event_id = ?').all(eventId).map((r) => parse<AvailabilityInvite>(r)!),
-    invitesForCandidate: async (candidateId) =>
-      db.prepare('SELECT data FROM availability WHERE candidate_id = ?').all(candidateId).map((r) => parse<AvailabilityInvite>(r)!),
   }
 }

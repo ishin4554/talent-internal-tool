@@ -38,7 +38,7 @@ export function EventPage() {
   if (eventQ.error) return <p className="page error">{eventQ.error}</p>
   if (!event) return null
   const canOperate = event.role === 'operator'
-  const hasSurvey = event.stages.some((s) => s.availability)
+  const hasSurvey = event.formFields.some((f) => f.type === 'availability')
   const base = `/events/${event.id}`
   const applyUrl = `${window.location.origin}/apply/${event.id}`
   // A choice applies to the event it was made on; another event starts from its own role default.

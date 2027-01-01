@@ -7,7 +7,6 @@ import { type ClientIp, rateLimit } from './rateLimit.ts'
 import type { Repo } from './repo.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { authRoutes, meRoutes, SESSION_COOKIE } from './routes/auth.ts'
-import { availabilityPublicRoutes } from './routes/availability.ts'
 import { candidateRoutes } from './routes/candidates.ts'
 import { eventRoutes } from './routes/events.ts'
 import { outboxRoutes } from './routes/outbox.ts'
@@ -65,8 +64,6 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
   app.post('/api/auth/verify', rateLimit({ limit: 30, windowMs: TEN_MIN, clientIp }))
   app.post('/api/public/events/:id/apply', rateLimit({ limit: 20, windowMs: TEN_MIN, clientIp }))
   app.route('/api/auth', authRoutes)
-  app.put('/api/public/availability/:token', rateLimit({ limit: 60, windowMs: TEN_MIN, clientIp }))
-  app.route('/api/public/availability', availabilityPublicRoutes)
   app.route('/api/public', publicRoutes)
   app.route('/api', authed)
   app.notFound((c) => fail(c, 404, 'Not found'))

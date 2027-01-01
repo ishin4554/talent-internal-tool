@@ -5,7 +5,6 @@ import { type Session, SessionContext } from './auth.tsx'
 import { Shell } from './components/Shell.tsx'
 import { AdminPage } from './pages/Admin.tsx'
 import { ApplyPage } from './pages/Apply.tsx'
-import { AvailabilityFormPage } from './pages/AvailabilityForm.tsx'
 import { EventPage } from './pages/EventPage.tsx'
 import { HomePage } from './pages/Home.tsx'
 import { LoginPage } from './pages/Login.tsx'
@@ -28,7 +27,6 @@ export function App() {
   return (
     <Routes>
       <Route path="/apply/:eventId" element={<ApplyPage />} />
-      <Route path="/availability/:token" element={<AvailabilityFormPage />} />
       <Route
         path="*"
         element={

@@ -17,11 +17,12 @@ export interface EventPermission {
 
 /**
  * select = dropdown (one value), radio = radio buttons (one value), checkbox = a single yes/no tick,
- * checkboxes = multi-select (string[]), section = a heading with text that collects no answer.
+ * checkboxes = multi-select (string[]), section = a heading with text that collects no answer,
+ * availability = pick interview time slots on a day × time grid (string[] of slot ids).
  */
-export type FieldType = 'text' | 'textarea' | 'email' | 'url' | 'number' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'section'
+export type FieldType = 'text' | 'textarea' | 'email' | 'url' | 'number' | 'select' | 'radio' | 'checkbox' | 'checkboxes' | 'section' | 'availability'
 
-export const FIELD_TYPES: readonly FieldType[] = ['text', 'textarea', 'email', 'url', 'number', 'select', 'radio', 'checkbox', 'checkboxes', 'section']
+export const FIELD_TYPES: readonly FieldType[] = ['text', 'textarea', 'email', 'url', 'number', 'select', 'radio', 'checkbox', 'checkboxes', 'section', 'availability']
 
 /** Field types that pick from `options`. */
 export const OPTION_TYPES: readonly FieldType[] = ['select', 'radio', 'checkboxes']
@@ -38,6 +39,8 @@ export interface FormField {
   requireAll?: boolean
   /** System fields (name / email) cannot be removed from the form. */
   system?: boolean
+  /** availability only: which days and times applicants can pick. */
+  availability?: AvailabilityConfig
 }
 
 export interface ScoreCriterion {
@@ -47,7 +50,7 @@ export interface ScoreCriterion {
 }
 
 /**
- * Time survey (時間調查) settings. Dates are YYYY-MM-DD and times HH:MM, both local (Taiwan) wall-clock time;
+ * Time question (可面試時段) settings. Dates are YYYY-MM-DD and times HH:MM, both Taiwan wall-clock time;
  * applicants pick from every `slotMinutes` slot between dayStart and dayEnd on each day of the range.
  */
 export interface AvailabilityConfig {
@@ -56,8 +59,6 @@ export interface AvailabilityConfig {
   dayStart: string
   dayEnd: string
   slotMinutes: number
-  /** A link stops working this many days after it was issued (resending issues a new one). */
-  linkTtlDays: number
 }
 
 export interface Stage {
@@ -65,8 +66,6 @@ export interface Stage {
   name: string
   /** Empty array = no scorecard for this stage. */
   criteria: ScoreCriterion[]
-  /** Set = a time survey stage: no scorecard, candidates get a link to pick the times they can interview. */
-  availability?: AvailabilityConfig
 }
 
 export type EmailRecipient = 'candidate' | 'custom'

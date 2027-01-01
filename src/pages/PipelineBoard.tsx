@@ -66,7 +66,6 @@ export function PipelineBoard({ event, candidates, canOperate, onlyMine, onOnlyM
                 <span className="count">{items.length}</span>
               </header>
               {stage.criteria.length > 0 && <p className="lane-note">有打分表</p>}
-              {stage.availability && <p className="lane-note">時間調查</p>}
               <div className="lane-body">
                 {items.map((c) => (
                   <CandidateCard
