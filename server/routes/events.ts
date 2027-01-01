@@ -4,7 +4,7 @@ import { roleFor } from '../../shared/permissions.ts'
 import { canSeeCandidate } from '../../shared/roles.ts'
 import { summarizeScores } from '../../shared/scoring.ts'
 import { eventAccess, eventFor, redactFor, requireAdmin } from '../access.ts'
-import { grantInterviewers, prepareRoles } from '../roleConfig.ts'
+import { checkRoleRemoval, grantInterviewers, prepareRoles } from '../roleConfig.ts'
 import { body, fail, ok, router } from '../http.ts'
 import { duplicateEvent } from '../duplicate.ts'
 import { duplicateSchema, eventSchema } from '../schemas.ts'
@@ -43,6 +43,7 @@ export const eventRoutes = router()
     const raw = await body(c, eventSchema)
     const candidates = await repo.listCandidates(current.id)
     const input = await prepareRoles(repo, raw, candidates, current.id)
+    await checkRoleRemoval(repo, current, input, c.get('user').isAdmin)
     const errors = validateEventConfig(input)
     if (errors.length > 0) return fail(c, 400, errors[0], errors)
     const stageIds = new Set(input.stages.map((s) => s.id))

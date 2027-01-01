@@ -149,6 +149,14 @@ describe('roles in event config', () => {
     expect(res.error).toContain('不能把角色全部刪除')
   })
 
+  it('only an admin can remove every role while the event has scorers', async () => {
+    const { eventId, opCk, adminCk, input } = await setup()
+    const transitions = input.transitions.map((t: any) => ({ ...t, actions: t.actions.filter((a: any) => a.recipient !== 'interviewers') }))
+    const body = { ...input, transitions, roles: [] }
+    expect((await call(`/api/events/${eventId}`, { method: 'PUT', cookie: opCk, body })).status).toBe(403)
+    expect((await call(`/api/events/${eventId}`, { method: 'PUT', cookie: adminCk, body })).status).toBe(200)
+  })
+
   it('stores the picked role on the application and requires one', async () => {
     const { eventId, opCk, apply } = await setup()
     expect((await apply('a', '', ['2027-01-18T19:00'])).status).toBe(400)

@@ -1,5 +1,5 @@
 import type { EventInput } from '../shared/eventConfig.ts'
-import { rolesOf, syncRoleField } from '../shared/roles.ts'
+import { hasRoles, rolesOf, syncRoleField } from '../shared/roles.ts'
 import type { Candidate, EventRole, RecruitEvent } from '../shared/types.ts'
 import { HttpError } from './http.ts'
 import type { Repo } from './repo.ts'
@@ -27,6 +27,16 @@ export async function prepareRoles(repo: Repo, raw: EventInput, candidates: Cand
 }
 
 const interviewerIds = (e: Pick<RecruitEvent, 'roles'>) => new Set(rolesOf(e).flatMap((r) => r.interviewerIds))
+
+/**
+ * Removing every role makes an event role-less, where scorers see every applicant. Operators cannot grant that much
+ * access, so only an admin may do it while the event has scorers.
+ */
+export async function checkRoleRemoval(repo: Repo, current: RecruitEvent, input: EventInput, isAdmin: boolean): Promise<void> {
+  if (isAdmin || !hasRoles(current) || hasRoles(input)) return
+  const scorers = (await repo.listPermissions()).some((p) => p.eventId === current.id && p.role === 'scorer')
+  if (scorers) throw new HttpError(403, '刪除所有角色後，打分者會看到全部報名者；請管理員操作，或先請管理員調整打分者的權限')
+}
 
 /**
  * A newly appointed interviewer with no permission on the event gets scorer: enough to see and score their role's
