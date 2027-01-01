@@ -125,7 +125,8 @@ describe('statistics tab', () => {
     expect(res.data.map((q: { key: string; label: string }) => [q.key, q.label])).toEqual([['slots', '可面試時段'], ['second', '第二輪時段']])
     const [first, second] = res.data
     expect(first.survey).toEqual(survey)
-    expect(first.summary.slots.find((s: { id: string }) => s.id === '2027-01-18T19:00').candidateIds).toEqual([ming, hua])
+    // Candidates applying in the same millisecond have no defined order (Firestore); compare as a set.
+    expect([...first.summary.slots.find((s: { id: string }) => s.id === '2027-01-18T19:00').candidateIds].sort()).toEqual([ming, hua].sort())
     expect(first.summary.maxCount).toBe(2)
     expect(first.summary.notSubmitted).toEqual([])
     expect(second.summary.respondents).toEqual([{ candidateId: ming, name: '王小明', slots: ['2027-01-20T10:00'] }])
