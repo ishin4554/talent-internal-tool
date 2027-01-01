@@ -62,9 +62,11 @@ export function createApp(repo: Repo, { mailer, background = () => {}, clientIp,
   const TEN_MIN = 10 * 60 * 1000
   // AUTH_CODE_RATE_LIMIT exists for E2E: the whole suite logs in from one address (same idea as OTP_RESEND_SECONDS).
   const codeLimit = Number(process.env.AUTH_CODE_RATE_LIMIT ?? 10)
+  // APPLY_RATE_LIMIT: same reason, the E2E suite submits many applications from one address.
+  const applyLimit = Number(process.env.APPLY_RATE_LIMIT ?? 20)
   app.post('/api/auth/request-code', rateLimit({ limit: codeLimit, windowMs: TEN_MIN, clientIp }))
   app.post('/api/auth/verify', rateLimit({ limit: 30, windowMs: TEN_MIN, clientIp }))
-  app.post('/api/public/events/:id/apply', rateLimit({ limit: 20, windowMs: TEN_MIN, clientIp }))
+  app.post('/api/public/events/:id/apply', rateLimit({ limit: applyLimit, windowMs: TEN_MIN, clientIp }))
   app.route('/api/auth', authRoutes)
   app.route('/api/public', publicRoutes)
   app.route('/api', authed)
